@@ -42,25 +42,69 @@ class MainActivity : ComponentActivity() {
         // giusto ai contenuti, quindi non serve altro).
         enableEdgeToEdge()
         // Accesso anonimo Firebase: necessario perché le regole Firestore richiedono un utente autenticato.
-        runCatching {
-            if (FirebaseAuth.getInstance().currentUser == null) {
-                FirebaseAuth.getInstance().signInAnonymously()
-            }
-        }
+        AuthGate.ensure()
         Notifier.ensureChannel(applicationContext)
         RetentionScheduler.schedule(applicationContext)
         Reminders.rescheduleAll(applicationContext)
-        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-            CoffeeRepository.saveFcmToken(Profile.id(this), token, Profile.name(this), com.extremecoffee.app.data.LocaleManager.getLang(this))
-        }
         val initialRoute = routeFromIntent(intent)
         setContent { ExtremeCoffeeApp(initialRoute) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppForeground.resumed = true
+        // Salvo il token push SOLO dopo che l'accesso anonimo è pronto: prima la scrittura poteva
+        // partire troppo presto ed essere rifiutata dalle regole, e l'invitato non riceveva le notifiche.
+        // Nella stessa scrittura azzero il contatore del badge (l'utente ha aperto l'app).
+        val ctx = applicationContext
+        AuthGate.whenReady {
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    CoffeeRepository.saveFcmToken(Profile.id(ctx), token, Profile.name(ctx),
+                        com.extremecoffee.app.data.LocaleManager.getLang(ctx), resetBadge = true)
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        AppForeground.resumed = false
+        super.onPause()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         NavTarget.set(routeFromIntent(intent))
+    }
+}
+
+/** true mentre l'app è aperta in primo piano. */
+object AppForeground { @Volatile var resumed: Boolean = false }
+
+/**
+ * Accesso anonimo Firebase condiviso: un solo tentativo alla volta, e chi deve scrivere
+ * su Firestore aspetta che sia pronto (le regole rifiutano le scritture non autenticate).
+ */
+object AuthGate {
+    private var pending: com.google.android.gms.tasks.Task<*>? = null
+
+    @Synchronized
+    fun ensure() {
+        runCatching {
+            val auth = FirebaseAuth.getInstance()
+            if (auth.currentUser == null && (pending == null || pending!!.isComplete)) {
+                pending = auth.signInAnonymously()
+            }
+        }
+    }
+
+    fun whenReady(block: () -> Unit) {
+        val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull()
+        if (auth == null || auth.currentUser != null) { block(); return }
+        ensure()
+        val t = synchronized(this) { pending }
+        if (t == null) block() else t.addOnCompleteListener { block() }
     }
 }
 
@@ -112,15 +156,39 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     // Qui NON ricreiamo MAI le notifiche (era la causa della ricomparsa a ogni apertura):
     // facciamo solo da rete di sicurezza, CANCELLANDO quelle di inviti non più attivi (scaduti/annullati/rifiutati).
     val myId = remember { Profile.id(context) }
-    val incoming by CoffeeRepository.incomingInvites(myId).collectAsState(initial = emptyList())
+    // initial = null: distingue "non ancora letto" da "nessun invito" (serve alla linea di partenza qui sotto)
+    val incomingOrNull by CoffeeRepository.incomingInvites(myId).collectAsState(initial = null)
+    val incoming = incomingOrNull.orEmpty()
+    val invitesLoaded by CoffeeRepository.invitesLoaded().collectAsState()
     val tracked = remember { mutableStateListOf<String>() }   // id inviti visti come attivi (solo per poterli cancellare)
-    LaunchedEffect(incoming) {
+    var baselineDone by remember { mutableStateOf(false) }
+    LaunchedEffect(incomingOrNull, invitesLoaded) {
         val now = System.currentTimeMillis()
-        val activeIds = incoming.filter { it.remainingMillis(now) > 0 }.map { it.id }.toSet()
-        activeIds.forEach { if (it !in tracked) tracked.add(it) }   // traccia soltanto: la notifica la crea il push
+        val active = incoming.filter { it.remainingMillis(now) > 0 }
+        val activeIds = active.map { it.id }.toSet()
+        activeIds.forEach { if (it !in tracked) tracked.add(it) }
         tracked.toList().forEach { id ->
             if (id !in activeIds) { Notifier.cancelInvite(context, id); tracked.remove(id) }
         }
+
+        // RETE DI SICUREZZA per chi viene invitato: se l'invito arriva MENTRE l'app è aperta,
+        // mostro io la notifica (stesso id del push -> mai doppia). Gli inviti già presenti
+        // all'apertura NON vengono rinotificati (li ha già mostrati il push di sistema):
+        // il primo elenco caricato fa da "linea di partenza", e ogni invito è notificato al massimo una volta.
+        if (!invitesLoaded || incomingOrNull == null) return@LaunchedEffect
+        if (!baselineDone) {
+            baselineDone = true
+            Profile.addNotifiedInvites(context, activeIds)
+            return@LaunchedEffect
+        }
+        val already = Profile.notifiedInvites(context)
+        val fresh = active.filter { it.id !in already }
+        if (fresh.isEmpty()) return@LaunchedEffect
+        if (AppForeground.resumed) {
+            val joined = Profile.joinedEvent(context)
+            fresh.filter { it.id != joined }.forEach { Notifier.showInvite(context, it, badge = active.size) }
+        }
+        Profile.addNotifiedInvites(context, fresh.map { it.id })
     }
     // Tick periodico: rimuove la notifica alla scadenza/annullamento anche senza aggiornamenti da Firestore.
     LaunchedEffect(Unit) {

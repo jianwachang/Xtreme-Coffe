@@ -119,7 +119,12 @@ object Notifier {
             ?.notify(("cancel_" + (eventId ?: title)).hashCode(), notif)
     }
 
-    fun showInvite(context: Context, event: CoffeeEvent) {
+    /**
+     * Notifica di invito creata dall'app stessa (rete di sicurezza quando l'app è aperta).
+     * Usa lo STESSO id della notifica push, quindi non si duplica mai.
+     * [badge] = numero mostrato nel tondino sull'icona dell'app (launcher che lo supportano).
+     */
+    fun showInvite(context: Context, event: CoffeeEvent, badge: Int = 1) {
         if (!hasPerm(context)) return
         val remaining = event.remainingMillis()
         if (remaining <= 0L) return                 // già scaduto: non mostrare nulla
@@ -132,6 +137,9 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setTimeoutAfter(remaining)             // sparisce da sola quando l'Extreme Coffee scade
+            .setNumber(badge.coerceAtLeast(1))
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(pi)
             .build()
         ContextCompat.getSystemService(context, NotificationManager::class.java)
@@ -139,7 +147,7 @@ object Notifier {
     }
 
     /** Notifica generica (usata dal push in primo piano). Se [expiresAt] è noto, scade da sola. */
-    fun showRaw(context: Context, title: String, body: String, eventId: String?, expiresAt: Long? = null, route: String? = null) {
+    fun showRaw(context: Context, title: String, body: String, eventId: String?, expiresAt: Long? = null, route: String? = null, badge: Int? = null) {
         if (!hasPerm(context)) return
         val now = System.currentTimeMillis()
         val remaining = expiresAt?.let { it - now }
@@ -156,8 +164,27 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(pi)
         if (remaining != null) b.setTimeoutAfter(remaining)
+        if (badge != null && badge > 0) b.setNumber(badge).setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
         ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?.notify((eventId ?: title).hashCode(), b.build())
+    }
+
+    /** Avvisa l'invitato che il suo invito è stato rifiutato in automatico (fermo per 5 minuti). */
+    fun showAutoDeclined(context: Context, event: CoffeeEvent) {
+        if (!hasPerm(context)) return
+        ensureChannel(context)
+        val id = ("auto_" + event.id).hashCode()
+        val text = loc(context).getString(R.string.push_auto_declined_body, event.launcherName)
+        val notif = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(loc(context).getString(R.string.push_auto_declined_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(contentPI(context, id, "home"))
+            .build()
+        ContextCompat.getSystemService(context, NotificationManager::class.java)?.notify(id, notif)
     }
 
     /** Notifica al lanciatore (accetta/rifiuta). Scade insieme all'Extreme Coffee (fallback 30 min). */
@@ -168,10 +195,16 @@ object Notifier {
         if (remaining <= 0L) return
         ensureChannel(context)
         val declined = response.status == "declined"
-        val title = if (declined) loc(context).getString(R.string.push_resp_decline_title, response.fromName)
-                    else loc(context).getString(R.string.push_resp_accept_title, response.fromName)
-        val text = if (declined) loc(context).getString(R.string.push_resp_decline_body, response.fromName)
-                   else loc(context).getString(R.string.push_resp_accept_body, response.fromName)
+        val title = when {
+            declined && response.auto -> loc(context).getString(R.string.push_resp_auto_title, response.fromName)
+            declined -> loc(context).getString(R.string.push_resp_decline_title, response.fromName)
+            else -> loc(context).getString(R.string.push_resp_accept_title, response.fromName)
+        }
+        val text = when {
+            declined && response.auto -> loc(context).getString(R.string.push_resp_auto_body, response.fromName)
+            declined -> loc(context).getString(R.string.push_resp_decline_body, response.fromName)
+            else -> loc(context).getString(R.string.push_resp_accept_body, response.fromName)
+        }
         val notif = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)

@@ -65,6 +65,31 @@ object PlacesService {
         return Result.Failed("OpenStreetMap: ${photonErr ?: "?"} · Google: ${googleErr ?: "?"}")
     }
 
+    /**
+     * Indirizzo leggibile di un punto toccato sulla mappa (es. "Via Roma 12, Milano"),
+     * con il Geocoder di sistema (gratuito, nessuna chiave). Null se non disponibile:
+     * in quel caso la schermata usa l'etichetta generica "Punto sulla mappa".
+     */
+    @Suppress("DEPRECATION")
+    suspend fun reverseGeocode(context: Context, lat: Double, lng: Double): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!android.location.Geocoder.isPresent()) return@runCatching null
+                val list = android.location.Geocoder(context, Locale.getDefault())
+                    .getFromLocation(lat, lng, 1)
+                val a = list?.firstOrNull() ?: return@runCatching null
+                val street = listOfNotNull(
+                    a.thoroughfare?.takeIf { it.isNotBlank() },
+                    a.subThoroughfare?.takeIf { it.isNotBlank() }
+                ).joinToString(" ")
+                val city = a.locality?.takeIf { it.isNotBlank() }
+                    ?: a.subAdminArea?.takeIf { it.isNotBlank() }
+                listOfNotNull(street.takeIf { it.isNotBlank() }, city).joinToString(", ")
+                    .takeIf { it.isNotBlank() }
+                    ?: a.getAddressLine(0)?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }
+
     suspend fun fetchLatLng(context: Context, placeId: String): Pair<Double, Double>? {
         // Se placeId è nel formato "lat,lng" (viene da Photon), niente rete.
         val coords = placeId.split(",")

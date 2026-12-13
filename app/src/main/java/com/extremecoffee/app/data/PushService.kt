@@ -10,7 +10,11 @@ import com.google.firebase.messaging.RemoteMessage
 class PushService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
-        CoffeeRepository.saveFcmToken(Profile.id(applicationContext), token, Profile.name(applicationContext), LocaleManager.getLang(applicationContext))
+        val ctx = applicationContext
+        // Scrivo solo ad accesso pronto, altrimenti le regole Firestore rifiutano il token
+        com.extremecoffee.app.AuthGate.whenReady {
+            CoffeeRepository.saveFcmToken(Profile.id(ctx), token, Profile.name(ctx), LocaleManager.getLang(ctx))
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -28,6 +32,7 @@ class PushService : FirebaseMessagingService() {
         val title = n?.title ?: data["title"] ?: LocaleManager.wrap(applicationContext).getString(R.string.push_generic_title)
         val body = n?.body ?: data["body"] ?: ""
         val expiresAt = data["expiresAt"]?.toLongOrNull()
-        Notifier.showRaw(applicationContext, title, body, data["eventId"], expiresAt, data["nav_route"])
+        Notifier.showRaw(applicationContext, title, body, data["eventId"], expiresAt, data["nav_route"],
+            badge = data["badge"]?.toIntOrNull())
     }
 }

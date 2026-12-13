@@ -89,13 +89,54 @@ object CoffeeRepository {
     }
 
     /** Scrive la risposta dell'invitato (per notificare chi ha lanciato). */
-    suspend fun sendResponse(event: CoffeeEvent, fromId: String, fromName: String, status: String) {
+    suspend fun sendResponse(event: CoffeeEvent, fromId: String, fromName: String, status: String, auto: Boolean = false) {
         runCatching {
             db?.collection("responses")?.document("${event.id}_$fromId")?.set(
-                InviteResponse(event.id, event.launcherId, fromId, fromName, status, System.currentTimeMillis(), event.barName)
+                InviteResponse(event.id, event.launcherId, fromId, fromName, status, System.currentTimeMillis(), event.barName, auto = auto)
             )?.await()
         }
     }
+
+    /**
+     * L'invitato è ARRIVATO al bar (Selfie Coffee oppure tasto "Sono arrivato"):
+     * il suo timer si chiude, chi ha lanciato lo vede come arrivato e il telefono
+     * smette di seguirne la posizione. Può di nuovo lanciare/accettare altri caffè.
+     */
+    suspend fun confirmArrival(context: Context, event: CoffeeEvent, lat: Double?, lng: Double?) {
+        val me = Profile.id(context)
+        Profile.addArrived(context, event.id)
+        if (Profile.joinedEvent(context) == event.id) clearJoined(context)
+        com.extremecoffee.app.Notifier.cancelInvite(context, event.id)
+        val prev = locationsState.value[event.id].orEmpty().find { it.userId == me }
+        updateMyLocation(
+            event.id,
+            ParticipantLocation(
+                me, Profile.name(context),
+                lat ?: prev?.lat ?: event.barLat, lng ?: prev?.lng ?: event.barLng,
+                arrived = true, updatedAt = System.currentTimeMillis(), photo = Profile.photo64(context)
+            )
+        )
+    }
+
+    /**
+     * Rifiuto AUTOMATICO: l'invitato ha accettato ma è rimasto fermo nello stesso posto per 5 minuti.
+     * Esegue le stesse azioni del rifiuto manuale (invito nascosto, risposta "declined" a chi ha
+     * lanciato -> notifica) e in più lo toglie dalla mappa di chi ha lanciato.
+     */
+    suspend fun autoDecline(context: Context, event: CoffeeEvent) {
+        val me = Profile.id(context)
+        declineLocally(event.id)
+        Profile.addDeclined(context, event.id)
+        if (Profile.joinedEvent(context) == event.id) clearJoined(context)
+        com.extremecoffee.app.Notifier.cancelInvite(context, event.id)
+        putLocations(event.id, locationsState.value[event.id].orEmpty().filter { it.userId != me })
+        runCatching {
+            db?.collection("events")?.document(event.id)
+                ?.collection("locations")?.document(me)?.delete()?.await()
+        }
+        sendResponse(event, me, Profile.name(context), "declined", auto = true)
+    }
+
 
     /** Statistiche personali (caffè totali, del mese, streak, locale preferito) per il loop di retention. */
     suspend fun loadMyStats(context: android.content.Context): MyStats {
@@ -253,13 +294,17 @@ object CoffeeRepository {
     }
 
     /** Salva il token FCM del dispositivo per ricevere push anche ad app chiusa. */
-    fun saveFcmToken(deviceId: String, token: String, name: String, lang: String = "it") {
+    fun saveFcmToken(deviceId: String, token: String, name: String, lang: String = "it", resetBadge: Boolean = false) {
         if (token.isBlank()) return
         runCatching {
-            db?.collection("tokens")?.document(deviceId)?.set(
-                mapOf("token" to token, "name" to name, "lang" to lang,
-                      "updatedAt" to System.currentTimeMillis())
+            val data = mutableMapOf<String, Any>(
+                "token" to token, "name" to name, "lang" to lang,
+                "updatedAt" to System.currentTimeMillis()
             )
+            // badge = numero nel tondino sull'icona: lo incrementa il server a ogni invito,
+            // l'app lo azzera quando viene aperta.
+            if (resetBadge) data["badge"] = 0
+            db?.collection("tokens")?.document(deviceId)?.set(data, SetOptions.merge())
         }
     }
 
@@ -409,6 +454,9 @@ object CoffeeRepository {
     }
 
     private var incomingReg: ListenerRegistration? = null
+    private val invitesLoadedState = MutableStateFlow(false)
+    /** true dopo il primo elenco di inviti ricevuto dal server (serve per non rinotificare i vecchi). */
+    fun invitesLoaded(): StateFlow<Boolean> = invitesLoadedState
     /** Avvia (una sola volta) l'ascolto degli eventi in cui sono tra gli invitati. */
     private fun ensureIncomingListener(myId: String) {
         if (incomingReg != null) return
@@ -421,6 +469,7 @@ object CoffeeRepository {
                         if (list != null) {
                             invitedEventsState.value = list
                             list.forEach { putEvent(it) }   // così InvitePopup/Tracking lo trovano via eventFlow
+                            invitesLoadedState.value = true
                         }
                     }
                 }

@@ -7,7 +7,7 @@ const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/
 const { onRequest } = require("firebase-functions/v2/https");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { google } = require("googleapis");
 
@@ -47,6 +47,14 @@ const T = {
     it: (declined, n) => declined ? "\uD83D\uDE34 " + n + " stavolta passa" : "\u2705 " + n + " sta arrivando!",
     en: (declined, n) => declined ? "\uD83D\uDE34 " + n + " passes this time" : "\u2705 " + n + " is on the way!",
   },
+  autoTitle: {
+    it: (n) => "\uD83D\uDE34 " + n + " non si \u00e8 mosso",
+    en: (n) => "\uD83D\uDE34 " + n + " didn't move",
+  },
+  autoBody: {
+    it: (n) => n + " \u00e8 rimasto fermo per 5 minuti: invito rifiutato in automatico.",
+    en: (n) => n + " stayed in the same place for 5 minutes: invite declined automatically.",
+  },
   respBody: {
     it: (declined, n) => declined ? "Niente Extreme Coffee con " + n + " stavolta." : "Preparati: " + n + " \u00e8 in viaggio verso il bar.",
     en: (declined, n) => declined ? "No Extreme Coffee with " + n + " this time." : "Get ready: " + n + " is heading to the caf\u00e9.",
@@ -80,6 +88,38 @@ async function sendNotifByLang(recipients, titles, bodies, dataObj, expiresAt, t
   }
 }
 
+// Push di INVITO, uno per destinatario, con il numero per il tondino (badge) sull'icona dell'app.
+// Il contatore "badge" sta sul documento del token: +1 a ogni invito, l'app lo azzera all'apertura.
+// recipients: [{ id, token, lang, badge }]
+async function sendInvitesWithBadge(recipients, titles, bodies, dataObj, expiresAt, tokensSnap) {
+  if (!recipients.length) return;
+  const messages = [];
+  const toks = [];
+  for (const r of recipients) {
+    const badge = (Number(r.badge) || 0) + 1;
+    await db.collection("tokens").doc(String(r.id)).set({ badge }, { merge: true }).catch(() => {});
+    const lang = r.lang === "en" ? "en" : "it";
+    const android = androidConfig(expiresAt);
+    android.notification.notificationCount = badge;
+    messages.push({
+      notification: { title: titles[lang], body: bodies[lang] },
+      data: {
+        ...dataObj,
+        badge: String(badge),
+        nav_route: dataObj && dataObj.eventId ? "invite/" + dataObj.eventId : "",
+      },
+      android,
+      token: r.token,
+    });
+    toks.push(r.token);
+  }
+  // sendEach accetta al massimo 500 messaggi per chiamata
+  for (let i = 0; i < messages.length; i += 500) {
+    const res = await getMessaging().sendEach(messages.slice(i, i + 500));
+    await pruneInvalid(res, toks.slice(i, i + 500), tokensSnap);
+  }
+}
+
 // --- Nuovo evento -> push SOLO agli invitati diretti gia' presenti alla creazione ---
 exports.onNewEvent = onDocumentCreated("events/{eventId}", async (event) => {
   const snap = event.data;
@@ -103,13 +143,13 @@ exports.onNewEvent = onDocumentCreated("events/{eventId}", async (event) => {
   tokensSnap.forEach((d) => {
     const t = d.data();
     if (d.id !== launcherId && invitedSet.has(String(d.id)) && t && t.token)
-      recipients.push({ token: t.token, lang: langOf(t) });
+      recipients.push({ id: d.id, token: t.token, lang: langOf(t), badge: t.badge });
   });
   if (recipients.length === 0) return;
 
   const name = data.launcherName || "Qualcuno";
   const bar = data.barName || "";
-  await sendNotifByLang(
+  await sendInvitesWithBadge(
     recipients,
     { it: T.inviteTitle.it(name), en: T.inviteTitle.en(name) },
     { it: T.inviteBody.it(bar, mins), en: T.inviteBody.en(bar, mins) },
@@ -122,7 +162,19 @@ exports.onNewEvent = onDocumentCreated("events/{eventId}", async (event) => {
 exports.onNewResponse = onDocumentCreated("responses/{responseId}", async (event) => {
   const snap = event.data;
   if (!snap) return;
-  const r = snap.data() || {};
+  await notifyLauncherOfResponse(snap.data() || {});
+});
+
+// --- Risposta CAMBIATA (es. aveva accettato e poi rifiuta, anche in automatico) -> push al lanciatore ---
+exports.onResponseChanged = onDocumentUpdated("responses/{responseId}", async (event) => {
+  const before = event.data && event.data.before ? event.data.before.data() : null;
+  const after = event.data && event.data.after ? event.data.after.data() : null;
+  if (!before || !after) return;
+  if (before.status === after.status) return;   // es. solo aggiornamento della distanza
+  await notifyLauncherOfResponse(after);
+});
+
+async function notifyLauncherOfResponse(r) {
   const launcherId = r.launcherId || "";
   if (!launcherId) return;
 
@@ -143,19 +195,21 @@ exports.onNewResponse = onDocumentCreated("responses/{responseId}", async (event
     }
   }
 
+  if (expiresAt && expiresAt <= Date.now()) return;   // caffe' gia' finito: niente notifica
   const declined = r.status === "declined";
+  const auto = declined && r.auto === true;
   const n = r.fromName || "Qualcuno";
   const message = {
     notification: {
-      title: T.respTitle[lang](declined, n),
-      body: T.respBody[lang](declined, n),
+      title: auto ? T.autoTitle[lang](n) : T.respTitle[lang](declined, n),
+      body: auto ? T.autoBody[lang](n) : T.respBody[lang](declined, n),
     },
     data: { eventId: String(r.eventId || ""), expiresAt: String(expiresAt || ""), nav_route: r.eventId ? "launched/" + String(r.eventId) : "" },
     android: androidConfig(expiresAt || null),
     token,
   };
   await getMessaging().send(message).catch(() => {});
-});
+}
 
 // --- Evento annullato -> avvisa SOLO gli invitati diretti (data-only, localizzato) ---
 exports.onEventCancelled = onDocumentUpdated("events/{eventId}", async (event) => {
@@ -230,13 +284,13 @@ exports.onInviteAdded = onDocumentUpdated("events/{eventId}", async (event) => {
   tokensSnap.forEach((d) => {
     const t = d.data();
     if (d.id !== launcherId && newSet.has(String(d.id)) && t && t.token)
-      recipients.push({ token: t.token, lang: langOf(t) });
+      recipients.push({ id: d.id, token: t.token, lang: langOf(t), badge: t.badge });
   });
   if (recipients.length === 0) return;
 
   const name = after.launcherName || "Qualcuno";
   const bar = after.barName || "";
-  await sendNotifByLang(
+  await sendInvitesWithBadge(
     recipients,
     { it: T.inviteTitle.it(name), en: T.inviteTitle.en(name) },
     { it: T.inviteBody.it(bar, mins), en: T.inviteBody.en(bar, mins) },

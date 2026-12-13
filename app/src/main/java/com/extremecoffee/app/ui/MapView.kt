@@ -54,6 +54,10 @@ fun AppMap(
     animateRecenter: Boolean = true,
     showMyLocation: Boolean = false,
     onMapTap: ((Double, Double) -> Unit)? = null,
+    // Tocco su un luogo della mappa (bar, negozi...): restituisce nome e coordinate del luogo.
+    onPoiTap: ((String, Double, Double) -> Unit)? = null,
+    // Zoom usato quando la camera si sposta su recenterLat/recenterLng.
+    recenterZoom: Float = 16.5f,
 ) {
     val context = LocalContext.current
     val camera = rememberCameraPositionState {
@@ -64,13 +68,13 @@ fun AppMap(
         if (recenterLat != null && recenterLng != null) {
             val target = LatLng(recenterLat, recenterLng)
             if (!animateRecenter) {
-                camera.position = CameraPosition.fromLatLngZoom(target, 16.5f)
+                camera.position = CameraPosition.fromLatLngZoom(target, recenterZoom)
                 return@LaunchedEffect
             }
             try {
-                camera.animate(CameraUpdateFactory.newLatLngZoom(target, 16.5f))
+                camera.animate(CameraUpdateFactory.newLatLngZoom(target, recenterZoom))
             } catch (e: Exception) {
-                camera.position = CameraPosition.fromLatLngZoom(target, 16.5f)
+                camera.position = CameraPosition.fromLatLngZoom(target, recenterZoom)
             }
         }
     }
@@ -100,7 +104,11 @@ fun AppMap(
             zoomControlsEnabled = false,
             myLocationButtonEnabled = showMyLocation
         ),
-        onMapClick = { latLng -> onMapTap?.invoke(latLng.latitude, latLng.longitude) }
+        onMapClick = { latLng -> onMapTap?.invoke(latLng.latitude, latLng.longitude) },
+        onPOIClick = { poi ->
+            if (onPoiTap != null) onPoiTap(poi.name.replace('\n', ' '), poi.latLng.latitude, poi.latLng.longitude)
+            else onMapTap?.invoke(poi.latLng.latitude, poi.latLng.longitude)
+        }
     ) {
         lines.forEach { l ->
             Polyline(

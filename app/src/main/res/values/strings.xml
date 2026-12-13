@@ -366,4 +366,15 @@
     <string name="common_time">TEMPO</string>
     <string name="share_tagline1">Un caffè. Un timer.</string>
     <string name="share_tagline2">Zero scuse.</string>
+    <!-- v29: arrivo al bar, rifiuto automatico -->
+    <string name="tr_at_bar">☕ Sei al bar!</string>
+    <string name="tr_selfie_btn">📸 Selfie Coffee</string>
+    <string name="tr_confirm_arrival">✅ Sono arrivato</string>
+    <string name="tr_arrived_done">✅ Sei arrivato!</string>
+    <string name="tr_arrived_done_sub">Timer chiuso. Goditi il caffè!</string>
+    <string name="tr_auto_declined_toast">Sei rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
+    <string name="push_auto_declined_title">⏱️ Invito rifiutato in automatico</string>
+    <string name="push_auto_declined_body">Sei rimasto fermo per 5 minuti, quindi l\'Extreme Coffee di %1$s è stato rifiutato.</string>
+    <string name="push_resp_auto_title">😴 %1$s non si è mosso</string>
+    <string name="push_resp_auto_body">%1$s è rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
 </resources>
