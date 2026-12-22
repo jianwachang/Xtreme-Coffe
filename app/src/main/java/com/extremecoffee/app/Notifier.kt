@@ -48,10 +48,49 @@ object Notifier {
         )
     }
 
-    /** Rimuove la notifica di un singolo invito (evento annullato, rifiutato o scaduto). */
+    // Ogni invito ha UNA sola notifica, identificata da questo tag (id sempre 0, come fa FCM).
+    // Il server usa lo stesso tag: cosi' la notifica mostrata dal sistema ad app chiusa e quella
+    // creata dall'app sono la stessa, non si duplicano, e l'app puo' rimuoverla.
+    // Il numero sull'icona e' la somma delle notifiche presenti: una per invito da vedere.
+    private const val INVITE_TAG = "invite_"
+    private const val INVITE_NOTIF_ID = 0
+    private const val FCM_DEFAULT_TAG = "FCM-Notification"
+
+    private fun inviteTag(eventId: String) = INVITE_TAG + eventId
+
+    /** Rimuove la notifica di un singolo invito (visto, annullato, rifiutato o scaduto): il pallino si aggiorna. */
     fun cancelInvite(context: Context, eventId: String) {
         ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.cancel(eventId.hashCode())
+            ?.cancel(inviteTag(eventId), INVITE_NOTIF_ID)
+    }
+
+    /** Rimuove le notifiche di invito per cui [isOver] e' vero (anche quelle mostrate dal sistema ad app chiusa). */
+    fun cancelFinishedInvites(context: Context, isOver: (eventId: String) -> Boolean) {
+        val nm = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        runCatching {
+            nm.activeNotifications.forEach { n ->
+                val tag = n.tag ?: return@forEach
+                if (tag.startsWith(INVITE_TAG) && isOver(tag.removePrefix(INVITE_TAG))) nm.cancel(tag, n.id)
+            }
+        }
+    }
+
+    /** Rimuove i push senza tag nostro (inviati da un server non ancora aggiornato). */
+    fun cancelUntaggedPushes(context: Context) {
+        val nm = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        runCatching {
+            nm.activeNotifications.forEach { n ->
+                if (n.tag?.startsWith(FCM_DEFAULT_TAG) == true) nm.cancel(n.tag, n.id)
+            }
+        }
+    }
+
+    /** false se l'utente ha disattivato le notifiche dell'app o quelle degli inviti. */
+    fun invitesEnabled(context: Context): Boolean {
+        val nm = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return true
+        if (!nm.areNotificationsEnabled()) return false
+        val ch = nm.getNotificationChannel(CHANNEL) ?: return true
+        return ch.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     /** Rimuove la notifica di risposta (accetta/rifiuta) di uno specifico invitato. */
@@ -121,10 +160,9 @@ object Notifier {
 
     /**
      * Notifica di invito creata dall'app stessa (rete di sicurezza quando l'app è aperta).
-     * Usa lo STESSO id della notifica push, quindi non si duplica mai.
-     * [badge] = numero mostrato nel tondino sull'icona dell'app (launcher che lo supportano).
+     * Usa lo STESSO tag della notifica push, quindi non si duplica mai.
      */
-    fun showInvite(context: Context, event: CoffeeEvent, badge: Int = 1) {
+    fun showInvite(context: Context, event: CoffeeEvent) {
         if (!hasPerm(context)) return
         val remaining = event.remainingMillis()
         if (remaining <= 0L) return                 // già scaduto: non mostrare nulla
@@ -137,17 +175,18 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setTimeoutAfter(remaining)             // sparisce da sola quando l'Extreme Coffee scade
-            .setNumber(badge.coerceAtLeast(1))
+            .setOnlyAlertOnce(true)                 // push + app aperta: suona una volta sola
+            .setNumber(1)                           // ogni invito vale 1 nel contatore sull'icona
             .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(pi)
             .build()
         ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify(event.id.hashCode(), notif)
+            ?.notify(inviteTag(event.id), INVITE_NOTIF_ID, notif)
     }
 
     /** Notifica generica (usata dal push in primo piano). Se [expiresAt] è noto, scade da sola. */
-    fun showRaw(context: Context, title: String, body: String, eventId: String?, expiresAt: Long? = null, route: String? = null, badge: Int? = null) {
+    fun showRaw(context: Context, title: String, body: String, eventId: String?, expiresAt: Long? = null, route: String? = null) {
         if (!hasPerm(context)) return
         val now = System.currentTimeMillis()
         val remaining = expiresAt?.let { it - now }
@@ -164,9 +203,16 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(pi)
         if (remaining != null) b.setTimeoutAfter(remaining)
-        if (badge != null && badge > 0) b.setNumber(badge).setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-        ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify((eventId ?: title).hashCode(), b.build())
+        val nm = ContextCompat.getSystemService(context, NotificationManager::class.java)
+        if (!eventId.isNullOrBlank() && finalRoute == "invite/$eventId") {
+            b.setOnlyAlertOnce(true)
+                .setNumber(1)
+                .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            nm?.notify(inviteTag(eventId), INVITE_NOTIF_ID, b.build())
+        } else {
+            nm?.notify((eventId ?: title).hashCode(), b.build())
+        }
     }
 
     /** Avvisa l'invitato che il suo invito è stato rifiutato in automatico (fermo per 5 minuti). */

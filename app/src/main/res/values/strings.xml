@@ -377,4 +377,6 @@
     <string name="push_auto_declined_body">Sei rimasto fermo per 5 minuti, quindi l\'Extreme Coffee di %1$s è stato rifiutato.</string>
     <string name="push_resp_auto_title">😴 %1$s non si è mosso</string>
     <string name="push_resp_auto_body">%1$s è rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
+    <string name="home_notif_off_title">Le notifiche sono spente</string>
+    <string name="home_notif_off_sub">Senza notifiche non vedi gli inviti dei tuoi amici. Tocca qui per attivarle.</string>
 </resources>

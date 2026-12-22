@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.extremecoffee.app.Notifier
 import com.extremecoffee.app.R
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.model.CoffeeEvent
@@ -39,6 +40,12 @@ fun InvitePopupScreen(nav: NavController, eventId: String) {
     val acceptedActive by CoffeeRepository.myAcceptedActiveEvent(myId).collectAsState(initial = null)
     val event by CoffeeRepository.eventFlow(eventId).collectAsState(initial = null)
     var remaining by remember { mutableStateOf(0L) }
+
+    // Invito aperto = "letto": via la notifica e il suo pallino sull'icona (come una chat di WhatsApp)
+    LaunchedEffect(eventId) {
+        Profile.addSeenInvite(context, eventId)
+        Notifier.cancelInvite(context, eventId)
+    }
 
     LaunchedEffect(event?.id) {
         while (true) { remaining = event?.remainingMillis() ?: 0L; delay(1_000) }

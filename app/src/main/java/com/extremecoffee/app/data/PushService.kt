@@ -32,7 +32,12 @@ class PushService : FirebaseMessagingService() {
         val title = n?.title ?: data["title"] ?: LocaleManager.wrap(applicationContext).getString(R.string.push_generic_title)
         val body = n?.body ?: data["body"] ?: ""
         val expiresAt = data["expiresAt"]?.toLongOrNull()
-        Notifier.showRaw(applicationContext, title, body, data["eventId"], expiresAt, data["nav_route"],
-            badge = data["badge"]?.toIntOrNull())
+        val eventId = data["eventId"]
+        val route = data["nav_route"]
+        // Con l'app aperta l'invito puo' comparire in app PRIMA del push: se l'ho gia' aperto
+        // o rifiutato, il push in ritardo non deve far tornare notifica e pallino.
+        if (!eventId.isNullOrBlank() && route == "invite/$eventId" &&
+            (eventId in Profile.seenInvites(applicationContext) || eventId in Profile.declined(applicationContext))) return
+        Notifier.showRaw(applicationContext, title, body, eventId, expiresAt, route)
     }
 }

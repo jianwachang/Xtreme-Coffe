@@ -3,8 +3,11 @@
   "description": "Notifiche push FCM per Extreme Coffee",
   "main": "index.js",
   "private": true,
+  "scripts": {
+    "test:e2e": "cd .. && NODE_OPTIONS=\"--require $PWD/functions/test/fcm-stub.js\" firebase emulators:exec --only functions,firestore --project demo-extreme \"node --test functions/test/notifiche.e2e.js\""
+  },
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "dependencies": {
     "firebase-admin": "^12.6.0",

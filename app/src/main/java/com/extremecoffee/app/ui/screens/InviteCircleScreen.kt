@@ -41,6 +41,7 @@ import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 
 @Composable
@@ -115,7 +116,10 @@ fun InviteCircleScreen(nav: NavController, eventId: String) {
 
     fun inviteInApp(c: Contact, user: AppUser) {
         scope.launch {
-            CoffeeRepository.inviteUserToEvent(eventId, user.id)
+            // L'elenco in cache può avere fino a 3 ore: se l'amico ha reinstallato l'app il suo id è
+            // cambiato e l'invito andrebbe a vuoto. Rileggo quello attuale (max 4 s, poi uso la cache).
+            val current = withTimeoutOrNull(4_000) { CoffeeRepository.findRegistered(listOf(user.phone))[user.phone] }
+            CoffeeRepository.inviteUserToEvent(eventId, current?.id?.takeIf { it.isNotBlank() } ?: user.id)
             invited = invited + (normOf(c) ?: c.phone)
             Toast.makeText(context, context.getString(R.string.ic_sent, c.name), Toast.LENGTH_SHORT).show()
         }

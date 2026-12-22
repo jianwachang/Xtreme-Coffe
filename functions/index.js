@@ -69,55 +69,46 @@ const T = {
   },
 };
 
-// Invia una notifica "notification" localizzata, raggruppando i destinatari per lingua.
-// recipients: [{ token, lang }]; titles/bodies: { it, en }.
-async function sendNotifByLang(recipients, titles, bodies, dataObj, expiresAt, tokensSnap) {
-  const groups = { it: [], en: [] };
-  recipients.forEach((r) => { (groups[r.lang] || groups.it).push(r.token); });
-  for (const lang of ["it", "en"]) {
-    const toks = groups[lang];
-    if (!toks.length) continue;
-    const message = {
-      notification: { title: titles[lang], body: bodies[lang] },
-      data: { ...dataObj, nav_route: dataObj && dataObj.eventId ? "invite/" + dataObj.eventId : "" },
-      android: androidConfig(expiresAt),
-      tokens: toks,
+// Push di INVITO. "tag" identifica l'invito (lo stesso usato dall'app in Notifier.kt): una sola notifica
+// per invito, che l'app puo' togliere quando viene aperto, rifiutato o annullato.
+// notificationCount = 1: i telefoni sommano le notifiche presenti, quindi N inviti = N sull'icona.
+async function sendInvites(eventId, ev, invitedIds) {
+  const mins = Number(ev.minutes) || 15;
+  const expiresAt = (Number(ev.createdAt) || Date.now()) + mins * 60000;
+  if (expiresAt <= Date.now()) return;
+
+  const launcherId = String(ev.launcherId || "");
+  const docs = await tokenDocs(invitedIds.filter((id) => id !== launcherId));
+  if (docs.length === 0) return;
+
+  const name = ev.launcherName || "Qualcuno";
+  const bar = ev.barName || "";
+  const messages = docs.map((d) => {
+    const lang = langOf(d.data());
+    const android = androidConfig(expiresAt);
+    android.notification.tag = "invite_" + eventId;
+    android.notification.notificationCount = 1;
+    return {
+      notification: { title: T.inviteTitle[lang](name), body: T.inviteBody[lang](bar, mins) },
+      data: { eventId, expiresAt: String(expiresAt), nav_route: "invite/" + eventId },
+      android,
+      token: d.data().token,
     };
-    const res = await getMessaging().sendEachForMulticast(message);
-    await pruneInvalid(res, toks, tokensSnap);
+  });
+  // sendEach accetta al massimo 500 messaggi per chiamata
+  for (let i = 0; i < messages.length; i += 500) {
+    const chunk = messages.slice(i, i + 500);
+    const res = await getMessaging().sendEach(chunk);
+    await pruneInvalid(res, chunk.map((m) => m.token), docs);
   }
 }
 
-// Push di INVITO, uno per destinatario, con il numero per il tondino (badge) sull'icona dell'app.
-// Il contatore "badge" sta sul documento del token: +1 a ogni invito, l'app lo azzera all'apertura.
-// recipients: [{ id, token, lang, badge }]
-async function sendInvitesWithBadge(recipients, titles, bodies, dataObj, expiresAt, tokensSnap) {
-  if (!recipients.length) return;
-  const messages = [];
-  const toks = [];
-  for (const r of recipients) {
-    const badge = (Number(r.badge) || 0) + 1;
-    await db.collection("tokens").doc(String(r.id)).set({ badge }, { merge: true }).catch(() => {});
-    const lang = r.lang === "en" ? "en" : "it";
-    const android = androidConfig(expiresAt);
-    android.notification.notificationCount = badge;
-    messages.push({
-      notification: { title: titles[lang], body: bodies[lang] },
-      data: {
-        ...dataObj,
-        badge: String(badge),
-        nav_route: dataObj && dataObj.eventId ? "invite/" + dataObj.eventId : "",
-      },
-      android,
-      token: r.token,
-    });
-    toks.push(r.token);
-  }
-  // sendEach accetta al massimo 500 messaggi per chiamata
-  for (let i = 0; i < messages.length; i += 500) {
-    const res = await getMessaging().sendEach(messages.slice(i, i + 500));
-    await pruneInvalid(res, toks.slice(i, i + 500), tokensSnap);
-  }
+// Documenti token dei soli utenti indicati (senza leggere tutta la collection a ogni invito).
+async function tokenDocs(ids) {
+  const uniq = [...new Set(ids)].filter((id) => id && !id.includes("/"));
+  if (uniq.length === 0) return [];
+  const snaps = await db.getAll(...uniq.map((id) => db.collection("tokens").doc(id)));
+  return snaps.filter((d) => d.exists && d.data().token);
 }
 
 // --- Nuovo evento -> push SOLO agli invitati diretti gia' presenti alla creazione ---
@@ -125,37 +116,11 @@ exports.onNewEvent = onDocumentCreated("events/{eventId}", async (event) => {
   const snap = event.data;
   if (!snap) return;
   const data = snap.data() || {};
-  const launcherId = data.launcherId || "";
   if (data.simulated === true) return;
   if ((data.mode || "") === "AMICIZIA") return;
 
-  const mins = Number(data.minutes) || 15;
-  const createdAt = Number(data.createdAt) || Date.now();
-  const expiresAt = createdAt + mins * 60000;
-  if (expiresAt <= Date.now()) return;
-
   const invited = Array.isArray(data.invitedIds) ? data.invitedIds.map(String) : [];
-  if (invited.length === 0) return;
-  const invitedSet = new Set(invited);
-
-  const tokensSnap = await db.collection("tokens").get();
-  const recipients = [];
-  tokensSnap.forEach((d) => {
-    const t = d.data();
-    if (d.id !== launcherId && invitedSet.has(String(d.id)) && t && t.token)
-      recipients.push({ id: d.id, token: t.token, lang: langOf(t), badge: t.badge });
-  });
-  if (recipients.length === 0) return;
-
-  const name = data.launcherName || "Qualcuno";
-  const bar = data.barName || "";
-  await sendInvitesWithBadge(
-    recipients,
-    { it: T.inviteTitle.it(name), en: T.inviteTitle.en(name) },
-    { it: T.inviteBody.it(bar, mins), en: T.inviteBody.en(bar, mins) },
-    { eventId: String(event.params.eventId), expiresAt: String(expiresAt) },
-    expiresAt, tokensSnap
-  );
+  await sendInvites(String(event.params.eventId), data, invited);
 });
 
 // --- Nuova risposta (accetta/rifiuta) -> push al lanciatore (nella SUA lingua) ---
@@ -270,33 +235,7 @@ exports.onInviteAdded = onDocumentUpdated("events/{eventId}", async (event) => {
   );
   const afterIds = Array.isArray(after.invitedIds) ? after.invitedIds.map(String) : [];
   const newIds = afterIds.filter((id) => !beforeIds.has(id));
-  if (newIds.length === 0) return;
-
-  const launcherId = after.launcherId || "";
-  const mins = Number(after.minutes) || 15;
-  const createdAt = Number(after.createdAt) || Date.now();
-  const expiresAt = createdAt + mins * 60000;
-  if (expiresAt <= Date.now()) return;
-
-  const newSet = new Set(newIds);
-  const tokensSnap = await db.collection("tokens").get();
-  const recipients = [];
-  tokensSnap.forEach((d) => {
-    const t = d.data();
-    if (d.id !== launcherId && newSet.has(String(d.id)) && t && t.token)
-      recipients.push({ id: d.id, token: t.token, lang: langOf(t), badge: t.badge });
-  });
-  if (recipients.length === 0) return;
-
-  const name = after.launcherName || "Qualcuno";
-  const bar = after.barName || "";
-  await sendInvitesWithBadge(
-    recipients,
-    { it: T.inviteTitle.it(name), en: T.inviteTitle.en(name) },
-    { it: T.inviteBody.it(bar, mins), en: T.inviteBody.en(bar, mins) },
-    { eventId: String(event.params.eventId), expiresAt: String(expiresAt) },
-    expiresAt, tokensSnap
-  );
+  await sendInvites(String(event.params.eventId), after, newIds);
 });
 
 // Rimuove dal registro i token non piu' validi
@@ -306,8 +245,9 @@ async function pruneInvalid(res, tokens, tokensSnap) {
   res.responses.forEach((r, i) => {
     if (!r.success) {
       const code = r.error && r.error.code;
+      // NON "invalid-argument": indica un messaggio malformato, e cancellerebbe token buoni
       if (code === "messaging/registration-token-not-registered" ||
-          code === "messaging/invalid-argument") dead.add(tokens[i]);
+          code === "messaging/invalid-registration-token") dead.add(tokens[i]);
     }
   });
   if (dead.size === 0) return;

@@ -53,18 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppForeground.resumed = true
-        // Salvo il token push SOLO dopo che l'accesso anonimo è pronto: prima la scrittura poteva
-        // partire troppo presto ed essere rifiutata dalle regole, e l'invitato non riceveva le notifiche.
-        // Nella stessa scrittura azzero il contatore del badge (l'utente ha aperto l'app).
-        val ctx = applicationContext
-        AuthGate.whenReady {
-            runCatching {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    CoffeeRepository.saveFcmToken(Profile.id(ctx), token, Profile.name(ctx),
-                        com.extremecoffee.app.data.LocaleManager.getLang(ctx), resetBadge = true)
-                }
-            }
-        }
+        AuthGate.syncPushToken(applicationContext)
     }
 
     override fun onPause() {
@@ -106,6 +95,21 @@ object AuthGate {
         val t = synchronized(this) { pending }
         if (t == null) block() else t.addOnCompleteListener { block() }
     }
+
+    /**
+     * Salva il token push SOLO dopo che l'accesso anonimo è pronto: prima la scrittura poteva
+     * partire troppo presto ed essere rifiutata dalle regole, e l'invitato non riceveva le notifiche.
+     */
+    fun syncPushToken(ctx: android.content.Context) {
+        whenReady {
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    CoffeeRepository.saveFcmToken(Profile.id(ctx), token, Profile.name(ctx),
+                        com.extremecoffee.app.data.LocaleManager.getLang(ctx))
+                }
+            }
+        }
+    }
 }
 
 /** Estrae la rotta di destinazione da una notifica (nav_route, con fallback legacy "eventId"). */
@@ -121,6 +125,20 @@ object NavTarget {
     val route = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     fun set(r: String?) { if (!r.isNullOrBlank()) route.value = r }
     fun consume() { route.value = null }
+}
+
+/**
+ * Toglie notifica e pallino degli inviti SICURAMENTE conclusi. Un invito che l'app non conosce ancora
+ * (push arrivato prima dei dati) non va toccato: potrebbe essere appena arrivato.
+ */
+private fun cleanInviteNotifications(context: android.content.Context, myId: String) {
+    val declined = Profile.declined(context)
+    Notifier.cancelFinishedInvites(context) { id ->
+        val ev = CoffeeRepository.eventById(id)
+        id in declined || (ev != null && (ev.cancelled || ev.remainingMillis() <= 0L))
+    }
+    if (AppForeground.resumed && CoffeeRepository.invitesLoaded().value &&
+        CoffeeRepository.currentInvites(myId).isEmpty()) Notifier.cancelUntaggedPushes(context)
 }
 
 @Composable
@@ -151,56 +169,41 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     }
 
     // CICLO DI VITA DELLE NOTIFICHE DI INVITO (modalità cerchia):
-    // - NASCE col push FCM (PushService.showRaw, con scadenza) nel momento in cui vieni invitato;
-    // - si ESAURISCE da sola alla scadenza (setTimeoutAfter) o con il push di annullamento (cancelInvite).
-    // Qui NON ricreiamo MAI le notifiche (era la causa della ricomparsa a ogni apertura):
-    // facciamo solo da rete di sicurezza, CANCELLANDO quelle di inviti non più attivi (scaduti/annullati/rifiutati).
+    // - NASCE col push FCM nel momento in cui vieni invitato (ad app chiusa la mostra il sistema);
+    // - RESTA, con il pallino sull'icona, finché l'invito non viene aperto;
+    // - si ESAURISCE quando l'invito è aperto, rifiutato, annullato o scaduto.
     val myId = remember { Profile.id(context) }
-    // initial = null: distingue "non ancora letto" da "nessun invito" (serve alla linea di partenza qui sotto)
-    val incomingOrNull by CoffeeRepository.incomingInvites(myId).collectAsState(initial = null)
-    val incoming = incomingOrNull.orEmpty()
+    val incoming by CoffeeRepository.incomingInvites(myId).collectAsState(initial = emptyList())
     val invitesLoaded by CoffeeRepository.invitesLoaded().collectAsState()
-    val tracked = remember { mutableStateListOf<String>() }   // id inviti visti come attivi (solo per poterli cancellare)
     var baselineDone by remember { mutableStateOf(false) }
-    LaunchedEffect(incomingOrNull, invitesLoaded) {
-        val now = System.currentTimeMillis()
-        val active = incoming.filter { it.remainingMillis(now) > 0 }
-        val activeIds = active.map { it.id }.toSet()
-        activeIds.forEach { if (it !in tracked) tracked.add(it) }
-        tracked.toList().forEach { id ->
-            if (id !in activeIds) { Notifier.cancelInvite(context, id); tracked.remove(id) }
-        }
+    LaunchedEffect(incoming, invitesLoaded) {
+        cleanInviteNotifications(context, myId)
 
         // RETE DI SICUREZZA per chi viene invitato: se l'invito arriva MENTRE l'app è aperta,
-        // mostro io la notifica (stesso id del push -> mai doppia). Gli inviti già presenti
+        // mostro io la notifica (stesso tag del push -> mai doppia). Gli inviti già presenti
         // all'apertura NON vengono rinotificati (li ha già mostrati il push di sistema):
         // il primo elenco caricato fa da "linea di partenza", e ogni invito è notificato al massimo una volta.
-        if (!invitesLoaded || incomingOrNull == null) return@LaunchedEffect
+        if (!invitesLoaded) return@LaunchedEffect
+        val active = CoffeeRepository.currentInvites(myId)
         if (!baselineDone) {
             baselineDone = true
-            Profile.addNotifiedInvites(context, activeIds)
+            Profile.addNotifiedInvites(context, active.map { it.id })
             return@LaunchedEffect
         }
         val already = Profile.notifiedInvites(context)
         val fresh = active.filter { it.id !in already }
         if (fresh.isEmpty()) return@LaunchedEffect
         if (AppForeground.resumed) {
-            val joined = Profile.joinedEvent(context)
-            fresh.filter { it.id != joined }.forEach { Notifier.showInvite(context, it, badge = active.size) }
+            val skip = Profile.seenInvites(context) + setOfNotNull(Profile.joinedEvent(context))
+            fresh.filter { it.id !in skip }.forEach { Notifier.showInvite(context, it) }
         }
         Profile.addNotifiedInvites(context, fresh.map { it.id })
     }
-    // Tick periodico: rimuove la notifica alla scadenza/annullamento anche senza aggiornamenti da Firestore.
+    // Tick periodico: rimuove la notifica alla scadenza anche senza aggiornamenti da Firestore.
     LaunchedEffect(Unit) {
         while (true) {
             delay(15_000)
-            val now = System.currentTimeMillis()
-            tracked.toList().forEach { id ->
-                val ev = CoffeeRepository.eventById(id)
-                if (ev == null || ev.cancelled || ev.remainingMillis(now) <= 0) {
-                    Notifier.cancelInvite(context, id); tracked.remove(id)
-                }
-            }
+            cleanInviteNotifications(context, myId)
         }
     }
 

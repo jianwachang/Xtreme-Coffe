@@ -375,4 +375,6 @@
     <string name="push_auto_declined_body">You stayed in the same place for 5 minutes, so %1$s\'s Extreme Coffee was declined.</string>
     <string name="push_resp_auto_title">😴 %1$s didn\'t move</string>
     <string name="push_resp_auto_body">%1$s stayed in the same place for 5 minutes: invite declined automatically.</string>
+    <string name="home_notif_off_title">Notifications are off</string>
+    <string name="home_notif_off_sub">Without them you won\'t see your friends\' invites. Tap here to turn them on.</string>
 </resources>

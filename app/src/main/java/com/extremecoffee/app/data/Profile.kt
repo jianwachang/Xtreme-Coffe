@@ -83,6 +83,19 @@ object Profile {
         p.edit().putStringSet("notifiedInvites", trimmed).apply()
     }
 
+    /** Inviti che ho gia' APERTO: la loro notifica (e il pallino sull'icona) non deve tornare. */
+    fun seenInvites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("seenInvites", emptySet())?.toSet() ?: emptySet()
+
+    fun addSeenInvite(context: Context, id: String) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cur = p.getStringSet("seenInvites", emptySet()) ?: emptySet()
+        // un set salvato non conserva l'ordine: oltre 300 riparto dal piu' recente (gli inviti durano minuti)
+        val next = if (cur.size >= 300) hashSetOf(id) else HashSet(cur).apply { add(id) }
+        p.edit().putStringSet("seenInvites", next).apply()
+    }
+
     /** true dopo il primo controllo degli inviti su questo telefono (evita notifiche "storiche"). */
     fun invitesPrimed(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("invitesPrimed", false)
