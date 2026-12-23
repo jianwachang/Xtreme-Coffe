@@ -28,6 +28,8 @@ jobs:
 
       - name: 3) Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''   # il pacchetto predefinito "tools" non esiste piu': i componenti li installa il passo 4
 
       - name: 4) Componenti SDK (platform 36 + build-tools)
         run: |
