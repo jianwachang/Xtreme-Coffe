@@ -310,7 +310,7 @@ fun RegisterScreen(nav: NavController) {
                         Profile.setPhone(context, r.phone)
                         Profile.setRegistered(context, true)
                         CoffeeRepository.registerMe(r.phone, myId, r.nickname)
-                        nav.goFresh("home")
+                        nav.goFresh(if (com.extremecoffee.app.data.NotificationSetup.shouldShow(context)) "setup" else "home")
                     }
                     RegisterResult.NicknameTaken ->
                         error = context.getString(R.string.reg_err_taken)

@@ -2,9 +2,7 @@
 
 package com.extremecoffee.app.ui.screens
 
-import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +53,7 @@ import com.extremecoffee.app.R
 import com.extremecoffee.app.ui.saveProfilePhoto
 import com.extremecoffee.app.ui.makeAvatarBase64
 import com.extremecoffee.app.data.CoffeeRepository
+import com.extremecoffee.app.data.NotificationSetup
 import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.MyStats
@@ -144,7 +143,7 @@ fun HomeScreen(nav: NavController) {
 
                 // ---- Notifiche spente: senza, gli inviti non arrivano ----
                 if (!notifsOn) {
-                    Surface(onClick = { openNotificationSettings(context) }, shape = MaterialTheme.shapes.large,
+                    Surface(onClick = { NotificationSetup.openNotificationSettings(context) }, shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -291,15 +290,6 @@ fun HomeScreen(nav: NavController) {
                 Spacer(Modifier.height(8.dp))
             }
         }
-    }
-}
-
-private fun openNotificationSettings(context: android.content.Context) {
-    runCatching {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        )
     }
 }
 

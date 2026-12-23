@@ -377,4 +377,15 @@
     <string name="push_resp_auto_body">%1$s stayed in the same place for 5 minutes: invite declined automatically.</string>
     <string name="home_notif_off_title">Notifications are off</string>
     <string name="home_notif_off_sub">Without them you won\'t see your friends\' invites. Tap here to turn them on.</string>
+    <string name="ns_title">Never miss a coffee</string>
+    <string name="ns_intro">When a friend invites you, you only have a few minutes: turn on alerts to know right away, even when the app is closed.</string>
+    <string name="ns_notif_title">Notifications and red badge</string>
+    <string name="ns_notif_sub">Get invites in real time and see on the icon how many are waiting.</string>
+    <string name="ns_notif_btn">Turn on notifications</string>
+    <string name="ns_auto_title">Get invites when the app is closed</string>
+    <string name="ns_auto_sub">Your phone may block closed apps. On the next screen, allow auto-start (or background activity) for Extreme Coffee.</string>
+    <string name="ns_auto_btn">Open settings</string>
+    <string name="ns_done">Done</string>
+    <string name="ns_continue">Get started</string>
+    <string name="ns_later">Later</string>
 </resources>

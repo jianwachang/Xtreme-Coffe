@@ -146,11 +146,12 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     val context = LocalContext.current
     val nav = rememberNavController()
     val registered = remember { Profile.isRegistered(context) }
-    val start = when {
+    val start = remember { when {
         !registered -> "register"
         initialRoute != null -> initialRoute
+        com.extremecoffee.app.data.NotificationSetup.shouldShow(context) -> "setup"
         else -> "home"
-    }
+    } }
 
     // Tocco di una notifica ad app GIÀ aperta: naviga alla sezione coerente.
     val warmTarget by NavTarget.route.collectAsState()
@@ -162,8 +163,8 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
         }
     }
 
-    // Permesso notifiche (Android 13+)
-    if (Build.VERSION.SDK_INT >= 33) {
+    // Permesso notifiche (Android 13+). Chi si sta registrando lo riceve subito dopo, nella schermata "setup".
+    if (Build.VERSION.SDK_INT >= 33 && registered && start != "setup") {
         val notifPerm = rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
         LaunchedEffect(Unit) { if (!notifPerm.status.isGranted) notifPerm.launchPermissionRequest() }
     }
@@ -261,6 +262,7 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     ExtremeCoffeeTheme {
         NavHost(navController = nav, startDestination = start) {
             composable("register") { RegisterScreen(nav) }
+            composable("setup") { NotificationSetupScreen(nav) }
             composable("home") { HomeScreen(nav) }
             composable("account") { AccountScreen(nav) }
             composable("language") { LanguageScreen(nav) }

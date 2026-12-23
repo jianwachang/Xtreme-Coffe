@@ -379,4 +379,15 @@
     <string name="push_resp_auto_body">%1$s è rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
     <string name="home_notif_off_title">Le notifiche sono spente</string>
     <string name="home_notif_off_sub">Senza notifiche non vedi gli inviti dei tuoi amici. Tocca qui per attivarle.</string>
+    <string name="ns_title">Non perderti nessun caffè</string>
+    <string name="ns_intro">Quando un amico ti invita hai pochi minuti: attiva gli avvisi per saperlo subito, anche con l\'app chiusa.</string>
+    <string name="ns_notif_title">Notifiche e pallino rosso</string>
+    <string name="ns_notif_sub">Ricevi l\'invito in tempo reale e vedi sull\'icona quanti ne hai da aprire.</string>
+    <string name="ns_notif_btn">Attiva le notifiche</string>
+    <string name="ns_auto_title">Ricevi anche ad app chiusa</string>
+    <string name="ns_auto_sub">Il tuo telefono può bloccare le app chiuse. Nella schermata che si apre attiva l\'avvio automatico (o l\'attività in background) per Extreme Coffee.</string>
+    <string name="ns_auto_btn">Apri le impostazioni</string>
+    <string name="ns_done">Fatto</string>
+    <string name="ns_continue">Inizia</string>
+    <string name="ns_later">Più tardi</string>
 </resources>

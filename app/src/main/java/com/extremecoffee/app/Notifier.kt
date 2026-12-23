@@ -93,6 +93,12 @@ object Notifier {
         return ch.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    /** Notifiche degli inviti attive E pallino sull'icona consentito. */
+    fun invitesReady(context: Context): Boolean {
+        val nm = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return true
+        return invitesEnabled(context) && nm.getNotificationChannel(CHANNEL)?.canShowBadge() != false
+    }
+
     /** Rimuove la notifica di risposta (accetta/rifiuta) di uno specifico invitato. */
     fun cancelResponse(context: Context, eventId: String) {
         ContextCompat.getSystemService(context, NotificationManager::class.java)
