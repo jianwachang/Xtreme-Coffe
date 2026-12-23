@@ -1,6 +1,7 @@
 # Build / IDE
 *.iml
 .gradle/
+.kotlin/
 build/
 /build/
 app/build/
