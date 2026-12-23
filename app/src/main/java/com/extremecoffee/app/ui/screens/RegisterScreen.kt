@@ -304,11 +304,13 @@ fun RegisterScreen(nav: NavController) {
                 loading = true; error = null
                 when (val r = CoffeeRepository.registerOnce(nickname, phone, myId)) {
                     is RegisterResult.Success -> {
+                        // subito raggiungibile dagli inviti, senza aspettare la prossima apertura dell'app
+                        com.extremecoffee.app.AuthGate.syncPushToken(context.applicationContext)
                         Profile.setName(context, r.nickname)
                         Profile.setPhone(context, r.phone)
                         Profile.setRegistered(context, true)
                         CoffeeRepository.registerMe(r.phone, myId, r.nickname)
-                        nav.goFresh("home")
+                        nav.goFresh(if (com.extremecoffee.app.data.NotificationSetup.shouldShow(context)) "setup" else "home")
                     }
                     RegisterResult.NicknameTaken ->
                         error = context.getString(R.string.reg_err_taken)

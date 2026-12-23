@@ -45,7 +45,8 @@ data class InviteResponse(
     val status: String = "",   // "accepted" oppure "declined"
     val updatedAt: Long = 0L,
     val barName: String = "",
-    val distanceKm: Double = 0.0   // quanto lontano è arrivato il partecipante (badge "amico vero")
+    val distanceKm: Double = 0.0,  // quanto lontano è arrivato il partecipante (badge "amico vero")
+    val auto: Boolean = false      // true = rifiuto automatico (l'invitato è rimasto fermo 5 minuti)
 )
 
 /** Utente registrato nel registro "users" (chi ha l'app). */

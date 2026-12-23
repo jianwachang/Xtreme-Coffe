@@ -17,10 +17,10 @@ jobs:
       - name: Scarica il codice
         uses: actions/checkout@v4
 
-      - name: Node 20
+      - name: Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Installa firebase-tools
         run: npm i -g firebase-tools
@@ -39,7 +39,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/sa.json
         run: |
           set -o pipefail
-          firebase deploy --only "functions:onNewEvent,functions:onNewResponse,functions:onEventCancelled,functions:onInviteAdded,functions:requestTesterAccess" --project extreme-coffe --force --non-interactive 2>&1 | tee /tmp/deploy.log
+          firebase deploy --only "functions:onNewEvent,functions:onNewResponse,functions:onResponseChanged,functions:onEventCancelled,functions:onInviteAdded,functions:requestTesterAccess" --project extreme-coffe --force --non-interactive 2>&1 | tee /tmp/deploy.log
 
       - name: Salva sempre il log del deploy su branch funcdeploylog
         if: always()

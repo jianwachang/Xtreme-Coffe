@@ -1,6 +1,8 @@
 package com.extremecoffee.app.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 
 import com.extremecoffee.app.Config
 import com.extremecoffee.app.model.AppUser
@@ -10,6 +12,9 @@ import com.extremecoffee.app.model.ParticipantLocation
 import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.firestore.SetOptions
@@ -71,31 +76,64 @@ object CoffeeRepository {
     fun declineLocally(eventId: String) = addDeclined(eventId)
 
     private val responsesState = MutableStateFlow<List<InviteResponse>>(emptyList())
-    private var responsesReg: ListenerRegistration? = null
+    private val responsesQuery = LiveQuery { id, onSnap ->
+        db?.collection("responses")?.whereEqualTo("launcherId", id)?.addSnapshotListener(onSnap)
+    }
     /** Risposte (accetta/rifiuta) agli eventi che HO lanciato io. */
     fun responsesForMe(myId: String): StateFlow<List<InviteResponse>> {
-        if (responsesReg == null) {
-            runCatching {
-                responsesReg = db?.collection("responses")?.whereEqualTo("launcherId", myId)
-                    ?.addSnapshotListener { snap, _ ->
-                        runCatching {
-                            val list = snap?.documents?.mapNotNull { it.toObject<InviteResponse>() }
-                            if (list != null) responsesState.value = list
-                        }
-                    }
-            }
-        }
+        responsesQuery.start(myId) { snap -> responsesState.value = snap.documents.mapNotNull { it.toObject<InviteResponse>() } }
         return responsesState
     }
 
     /** Scrive la risposta dell'invitato (per notificare chi ha lanciato). */
-    suspend fun sendResponse(event: CoffeeEvent, fromId: String, fromName: String, status: String) {
+    suspend fun sendResponse(event: CoffeeEvent, fromId: String, fromName: String, status: String, auto: Boolean = false) {
         runCatching {
             db?.collection("responses")?.document("${event.id}_$fromId")?.set(
-                InviteResponse(event.id, event.launcherId, fromId, fromName, status, System.currentTimeMillis(), event.barName)
+                InviteResponse(event.id, event.launcherId, fromId, fromName, status, System.currentTimeMillis(), event.barName, auto = auto)
             )?.await()
         }
     }
+
+    /**
+     * L'invitato è ARRIVATO al bar (Selfie Coffee oppure tasto "Sono arrivato"):
+     * il suo timer si chiude, chi ha lanciato lo vede come arrivato e il telefono
+     * smette di seguirne la posizione. Può di nuovo lanciare/accettare altri caffè.
+     */
+    suspend fun confirmArrival(context: Context, event: CoffeeEvent, lat: Double?, lng: Double?) {
+        val me = Profile.id(context)
+        Profile.addArrived(context, event.id)
+        if (Profile.joinedEvent(context) == event.id) clearJoined(context)
+        com.extremecoffee.app.Notifier.cancelInvite(context, event.id)
+        val prev = locationsState.value[event.id].orEmpty().find { it.userId == me }
+        updateMyLocation(
+            event.id,
+            ParticipantLocation(
+                me, Profile.name(context),
+                lat ?: prev?.lat ?: event.barLat, lng ?: prev?.lng ?: event.barLng,
+                arrived = true, updatedAt = System.currentTimeMillis(), photo = Profile.photo64(context)
+            )
+        )
+    }
+
+    /**
+     * Rifiuto AUTOMATICO: l'invitato ha accettato ma è rimasto fermo nello stesso posto per 5 minuti.
+     * Esegue le stesse azioni del rifiuto manuale (invito nascosto, risposta "declined" a chi ha
+     * lanciato -> notifica) e in più lo toglie dalla mappa di chi ha lanciato.
+     */
+    suspend fun autoDecline(context: Context, event: CoffeeEvent) {
+        val me = Profile.id(context)
+        declineLocally(event.id)
+        Profile.addDeclined(context, event.id)
+        if (Profile.joinedEvent(context) == event.id) clearJoined(context)
+        com.extremecoffee.app.Notifier.cancelInvite(context, event.id)
+        putLocations(event.id, locationsState.value[event.id].orEmpty().filter { it.userId != me })
+        runCatching {
+            db?.collection("events")?.document(event.id)
+                ?.collection("locations")?.document(me)?.delete()?.await()
+        }
+        sendResponse(event, me, Profile.name(context), "declined", auto = true)
+    }
+
 
     /** Statistiche personali (caffè totali, del mese, streak, locale preferito) per il loop di retention. */
     suspend fun loadMyStats(context: android.content.Context): MyStats {
@@ -256,10 +294,11 @@ object CoffeeRepository {
     fun saveFcmToken(deviceId: String, token: String, name: String, lang: String = "it") {
         if (token.isBlank()) return
         runCatching {
-            db?.collection("tokens")?.document(deviceId)?.set(
-                mapOf("token" to token, "name" to name, "lang" to lang,
-                      "updatedAt" to System.currentTimeMillis())
+            val data = mapOf<String, Any>(
+                "token" to token, "name" to name, "lang" to lang,
+                "updatedAt" to System.currentTimeMillis()
             )
+            db?.collection("tokens")?.document(deviceId)?.set(data, SetOptions.merge())
         }
     }
 
@@ -408,33 +447,37 @@ object CoffeeRepository {
         }
     }
 
-    private var incomingReg: ListenerRegistration? = null
-    /** Avvia (una sola volta) l'ascolto degli eventi in cui sono tra gli invitati. */
-    private fun ensureIncomingListener(myId: String) {
-        if (incomingReg != null) return
-        runCatching {
-            incomingReg = db?.collection("events")
-                ?.whereArrayContains("invitedIds", myId)
-                ?.addSnapshotListener { snap, _ ->
-                    runCatching {
-                        val list = snap?.documents?.mapNotNull { it.toObject<CoffeeEvent>() }
-                        if (list != null) {
-                            invitedEventsState.value = list
-                            list.forEach { putEvent(it) }   // così InvitePopup/Tracking lo trovano via eventFlow
-                        }
-                    }
-                }
-        }
+    private val invitesLoadedState = MutableStateFlow(false)
+    /** true dopo il primo elenco di inviti CONFERMATO dal server, non dalla cache (serve per non rinotificare i vecchi). */
+    fun invitesLoaded(): StateFlow<Boolean> = invitesLoadedState
+
+    private val incomingQuery = LiveQuery { id, onSnap ->
+        // INCLUDE: mi serve sapere quando l'elenco in cache viene confermato dal server
+        db?.collection("events")?.whereArrayContains("invitedIds", id)
+            ?.addSnapshotListener(MetadataChanges.INCLUDE, onSnap)
     }
+    /** Avvia (una sola volta) l'ascolto degli eventi in cui sono tra gli invitati. */
+    private fun ensureIncomingListener(myId: String) = incomingQuery.start(myId) { snap ->
+        val list = snap.documents.mapNotNull { it.toObject<CoffeeEvent>() }
+        invitedEventsState.value = list
+        list.forEach { putEvent(it) }   // così InvitePopup/Tracking lo trovano via eventFlow
+        if (!snap.metadata.isFromCache) invitesLoadedState.value = true
+    }
+
+    private fun activeInvites(list: List<CoffeeEvent>, declined: Set<String>, myId: String): List<CoffeeEvent> {
+        val now = System.currentTimeMillis()
+        return list.filter { it.launcherId != myId && !it.cancelled && it.remainingMillis(now) > 0 && it.id !in declined }
+            .sortedByDescending { it.createdAt }
+    }
+
+    /** Inviti attivi in questo istante. */
+    fun currentInvites(myId: String): List<CoffeeEvent> =
+        activeInvites(invitedEventsState.value, declinedState.value, myId)
 
     /** "Hai ricevuto un Extreme Coffee": eventi lanciati da ALTRI, ancora attivi. */
     fun incomingInvites(myId: String): Flow<List<CoffeeEvent>> {
         ensureIncomingListener(myId)
-        return combine(invitedEventsState, declinedState) { list, declined ->
-            val now = System.currentTimeMillis()
-            list.filter { it.launcherId != myId && !it.cancelled && it.remainingMillis(now) > 0 && it.id !in declined }
-                .sortedByDescending { it.createdAt }
-        }
+        return combine(invitedEventsState, declinedState) { list, declined -> activeInvites(list, declined, myId) }
     }
 
     /** Centro notifiche: TUTTI gli Extreme Coffee ricevuti (anche scaduti/annullati), piu' recenti prima. */
@@ -492,6 +535,46 @@ object CoffeeRepository {
         }
         return locationsState.map { it[eventId].orEmpty() }
     }
+}
+
+/**
+ * Ascolto in tempo reale che parte solo ad accesso Firebase pronto e si riattiva da solo.
+ * Senza, al PRIMO avvio l'ascolto partiva prima dell'accesso, le regole lo rifiutavano
+ * e gli inviti non comparivano finché l'app non veniva chiusa e riaperta.
+ */
+internal class LiveQuery(
+    private val whenReady: (() -> Unit) -> Unit = { com.extremecoffee.app.AuthGate.whenReady(it) },
+    private val listen: (key: String, (QuerySnapshot?, FirebaseFirestoreException?) -> Unit) -> ListenerRegistration?
+) {
+    private var key: String? = null
+    private var reg: ListenerRegistration? = null
+    private val retry = Handler(Looper.getMainLooper())
+
+    @Synchronized
+    fun start(newKey: String, onData: (QuerySnapshot) -> Unit) {
+        if (key == newKey) return
+        reg?.remove(); reg = null       // id cambiato (account eliminato e ricreato)
+        key = newKey
+        attach(newKey, onData)
+    }
+
+    private fun attach(forKey: String, onData: (QuerySnapshot) -> Unit) {
+        whenReady {
+            synchronized(this) {
+                if (key != forKey) return@whenReady
+                reg = runCatching {
+                    listen(forKey) { snap, err ->
+                        if (err != null) {
+                            // Dopo un errore Firestore chiude l'ascolto: lo riapro poco dopo
+                            retry.postDelayed({ if (key == forKey) attach(forKey, onData) }, RETRY_MS)
+                        } else if (snap != null) runCatching { onData(snap) }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    private companion object { const val RETRY_MS = 5_000L }
 }
 
 /** Eccezione interna usata per annullare la transazione quando il nickname è già preso. */

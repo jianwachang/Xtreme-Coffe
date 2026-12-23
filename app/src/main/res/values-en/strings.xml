@@ -364,4 +364,28 @@
     <string name="common_time">TIME</string>
     <string name="share_tagline1">One coffee. One timer.</string>
     <string name="share_tagline2">No excuses.</string>
+    <!-- v29: arrival at the café, automatic decline -->
+    <string name="tr_at_bar">☕ You\'re at the café!</string>
+    <string name="tr_selfie_btn">📸 Selfie Coffee</string>
+    <string name="tr_confirm_arrival">✅ I\'m here</string>
+    <string name="tr_arrived_done">✅ You made it!</string>
+    <string name="tr_arrived_done_sub">Timer closed. Enjoy your coffee!</string>
+    <string name="tr_auto_declined_toast">You haven\'t moved for 5 minutes: invite declined automatically.</string>
+    <string name="push_auto_declined_title">⏱️ Invite declined automatically</string>
+    <string name="push_auto_declined_body">You stayed in the same place for 5 minutes, so %1$s\'s Extreme Coffee was declined.</string>
+    <string name="push_resp_auto_title">😴 %1$s didn\'t move</string>
+    <string name="push_resp_auto_body">%1$s stayed in the same place for 5 minutes: invite declined automatically.</string>
+    <string name="home_notif_off_title">Notifications are off</string>
+    <string name="home_notif_off_sub">Without them you won\'t see your friends\' invites. Tap here to turn them on.</string>
+    <string name="ns_title">Never miss a coffee</string>
+    <string name="ns_intro">When a friend invites you, you only have a few minutes: turn on alerts to know right away, even when the app is closed.</string>
+    <string name="ns_notif_title">Notifications and red badge</string>
+    <string name="ns_notif_sub">Get invites in real time and see on the icon how many are waiting.</string>
+    <string name="ns_notif_btn">Turn on notifications</string>
+    <string name="ns_auto_title">Get invites when the app is closed</string>
+    <string name="ns_auto_sub">Your phone may block closed apps. On the next screen, allow auto-start (or background activity) for Extreme Coffee.</string>
+    <string name="ns_auto_btn">Open settings</string>
+    <string name="ns_done">Done</string>
+    <string name="ns_continue">Get started</string>
+    <string name="ns_later">Later</string>
 </resources>

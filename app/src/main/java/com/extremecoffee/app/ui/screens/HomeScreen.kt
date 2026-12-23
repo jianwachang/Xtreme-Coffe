@@ -48,10 +48,12 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.extremecoffee.app.Notifier
 import com.extremecoffee.app.R
 import com.extremecoffee.app.ui.saveProfilePhoto
 import com.extremecoffee.app.ui.makeAvatarBase64
 import com.extremecoffee.app.data.CoffeeRepository
+import com.extremecoffee.app.data.NotificationSetup
 import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.MyStats
@@ -84,10 +86,14 @@ fun HomeScreen(nav: NavController) {
             }
         }
     }
+    var notifsOn by remember { mutableStateOf(Notifier.invitesEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) { photoPath = Profile.photoPath(context); photoVersion++ }
+            if (e == Lifecycle.Event.ON_RESUME) { 
+                photoPath = Profile.photoPath(context); photoVersion++
+                notifsOn = Notifier.invitesEnabled(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
@@ -131,6 +137,25 @@ fun HomeScreen(nav: NavController) {
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
+                        }
+                    }
+                }
+
+                // ---- Notifiche spente: senza, gli inviti non arrivano ----
+                if (!notifsOn) {
+                    Surface(onClick = { NotificationSetup.openNotificationSettings(context) }, shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.home_notif_off_title), fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(stringResource(R.string.home_notif_off_sub),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                 }

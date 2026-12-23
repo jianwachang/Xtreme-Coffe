@@ -12,8 +12,8 @@ android {
         applicationId = "com.extremecoffee.myapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "1.2.25"
+        versionCode = 31
+        versionName = "1.3.2"
         manifestPlaceholders["MAPS_API_KEY"] =
             (project.findProperty("MAPS_API_KEY") as? String) ?: ""
     }
@@ -50,6 +50,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -99,6 +100,14 @@ dependencies {
     implementation("com.google.guava:guava:33.3.1-android")
     // Normalizzazione numeri di telefono valida in tutto il mondo (non solo Italia)
     implementation("com.googlecode.libphonenumber:libphonenumber:9.0.36")
+
+    // Test automatici di notifiche e pallino (non finiscono nell'app)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 // Il plugin si applica solo se esiste il file di config (così compila anche col segnaposto)

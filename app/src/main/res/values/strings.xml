@@ -366,4 +366,28 @@
     <string name="common_time">TEMPO</string>
     <string name="share_tagline1">Un caffè. Un timer.</string>
     <string name="share_tagline2">Zero scuse.</string>
+    <!-- v29: arrivo al bar, rifiuto automatico -->
+    <string name="tr_at_bar">☕ Sei al bar!</string>
+    <string name="tr_selfie_btn">📸 Selfie Coffee</string>
+    <string name="tr_confirm_arrival">✅ Sono arrivato</string>
+    <string name="tr_arrived_done">✅ Sei arrivato!</string>
+    <string name="tr_arrived_done_sub">Timer chiuso. Goditi il caffè!</string>
+    <string name="tr_auto_declined_toast">Sei rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
+    <string name="push_auto_declined_title">⏱️ Invito rifiutato in automatico</string>
+    <string name="push_auto_declined_body">Sei rimasto fermo per 5 minuti, quindi l\'Extreme Coffee di %1$s è stato rifiutato.</string>
+    <string name="push_resp_auto_title">😴 %1$s non si è mosso</string>
+    <string name="push_resp_auto_body">%1$s è rimasto fermo per 5 minuti: invito rifiutato in automatico.</string>
+    <string name="home_notif_off_title">Le notifiche sono spente</string>
+    <string name="home_notif_off_sub">Senza notifiche non vedi gli inviti dei tuoi amici. Tocca qui per attivarle.</string>
+    <string name="ns_title">Non perderti nessun caffè</string>
+    <string name="ns_intro">Quando un amico ti invita hai pochi minuti: attiva gli avvisi per saperlo subito, anche con l\'app chiusa.</string>
+    <string name="ns_notif_title">Notifiche e pallino rosso</string>
+    <string name="ns_notif_sub">Ricevi l\'invito in tempo reale e vedi sull\'icona quanti ne hai da aprire.</string>
+    <string name="ns_notif_btn">Attiva le notifiche</string>
+    <string name="ns_auto_title">Ricevi anche ad app chiusa</string>
+    <string name="ns_auto_sub">Il tuo telefono può bloccare le app chiuse. Nella schermata che si apre attiva l\'avvio automatico (o l\'attività in background) per Extreme Coffee.</string>
+    <string name="ns_auto_btn">Apri le impostazioni</string>
+    <string name="ns_done">Fatto</string>
+    <string name="ns_continue">Inizia</string>
+    <string name="ns_later">Più tardi</string>
 </resources>

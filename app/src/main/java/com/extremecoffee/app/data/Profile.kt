@@ -55,6 +55,56 @@ object Profile {
             .edit().remove("joinedEventId").apply()
     }
 
+    /** Inviti (event id) per cui sono già ARRIVATO al bar: timer chiuso per me. */
+    fun arrivedEvents(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("arrivedEvents", emptySet())?.toSet() ?: emptySet()
+
+    fun addArrived(context: Context, id: String) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cur = HashSet(p.getStringSet("arrivedEvents", emptySet()) ?: emptySet())
+        cur.add(id)
+        // tengo solo gli ultimi 200 per non far crescere il file all'infinito
+        val trimmed = if (cur.size > 200) HashSet(cur.toList().takeLast(200)) else cur
+        p.edit().putStringSet("arrivedEvents", trimmed).apply()
+    }
+
+    /** Inviti per cui ho già mostrato una notifica (per non ripeterla alla riapertura). */
+    fun notifiedInvites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("notifiedInvites", emptySet())?.toSet() ?: emptySet()
+
+    fun addNotifiedInvites(context: Context, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cur = LinkedHashSet(p.getStringSet("notifiedInvites", emptySet()) ?: emptySet())
+        cur.addAll(ids)
+        val trimmed = if (cur.size > 300) LinkedHashSet(cur.toList().takeLast(300)) else cur
+        p.edit().putStringSet("notifiedInvites", trimmed).apply()
+    }
+
+    /** Inviti che ho gia' APERTO: la loro notifica (e il pallino sull'icona) non deve tornare. */
+    fun seenInvites(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("seenInvites", emptySet())?.toSet() ?: emptySet()
+
+    fun addSeenInvite(context: Context, id: String) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cur = p.getStringSet("seenInvites", emptySet()) ?: emptySet()
+        // un set salvato non conserva l'ordine: oltre 300 riparto dal piu' recente (gli inviti durano minuti)
+        val next = if (cur.size >= 300) hashSetOf(id) else HashSet(cur).apply { add(id) }
+        p.edit().putStringSet("seenInvites", next).apply()
+    }
+
+    /** true dopo il primo controllo degli inviti su questo telefono (evita notifiche "storiche"). */
+    fun invitesPrimed(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("invitesPrimed", false)
+
+    fun setInvitesPrimed(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("invitesPrimed", true).apply()
+    }
+
     fun setName(context: Context, name: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString("name", name.ifBlank { "Utente" }).apply()
