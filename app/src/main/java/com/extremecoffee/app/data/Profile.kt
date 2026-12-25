@@ -105,6 +105,31 @@ object Profile {
             .edit().putBoolean("invitesPrimed", true).apply()
     }
 
+    /** Consenso dato nell'app all'uso di un tipo di dato (contatti, posizione), prima del permesso di Android. */
+    fun hasConsent(context: Context, kind: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("consent_$kind", false)
+
+    fun setConsent(context: Context, kind: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("consent_$kind", true).apply()
+    }
+
+    fun termsAccepted(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("termsAccepted", false)
+
+    fun setTermsAccepted(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("termsAccepted", true).apply()
+    }
+
+    /** Persone bloccate: id -> nome. */
+    fun blocked(context: Context): Map<String, String> =
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("blocked", emptySet()) ?: emptySet())
+            .associate { it.substringBefore('\t') to it.substringAfter('\t', "") }
+
+    fun setBlocked(context: Context, users: Map<String, String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet("blocked", users.map { (id, name) -> id + "\t" + name }.toSet()).apply()
+    }
+
     fun setName(context: Context, name: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString("name", name.ifBlank { "Utente" }).apply()

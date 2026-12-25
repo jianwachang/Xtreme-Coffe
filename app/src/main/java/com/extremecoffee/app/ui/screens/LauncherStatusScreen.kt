@@ -1,6 +1,5 @@
 package com.extremecoffee.app.ui.screens
 
-import android.Manifest
 import androidx.compose.ui.res.stringResource
 import com.extremecoffee.app.R
 import androidx.compose.foundation.layout.*
@@ -8,6 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.Dp
+import com.extremecoffee.app.ui.AdaptiveSplit
+import com.extremecoffee.app.ui.ButtonText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,6 +18,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import com.extremecoffee.app.model.InviteResponse
+import com.extremecoffee.app.ui.ReportOrBlockDialog
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.DirectionsService
 import com.extremecoffee.app.data.Profile
@@ -26,18 +35,17 @@ import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.GeoLine
 import com.extremecoffee.app.ui.GeoMarker
 import com.extremecoffee.app.ui.goFresh
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun LauncherStatusScreen(nav: NavController, eventId: String) {
     val context = LocalContext.current
     val event by CoffeeRepository.eventFlow(eventId).collectAsState(initial = null)
-    val locations by CoffeeRepository.participantLocations(eventId).collectAsState(initial = emptyList())
+    val blocked by CoffeeRepository.blockedUsers().collectAsState()
+    val allLocations by CoffeeRepository.participantLocations(eventId).collectAsState(initial = emptyList())
+    val locations = allLocations.filter { it.userId !in blocked }
+    var reporting by remember { mutableStateOf<InviteResponse?>(null) }
     val myId = remember { Profile.id(context) }
     val responses by CoffeeRepository.responsesForMe(myId).collectAsState(initial = emptyList())
     var remaining by remember { mutableStateOf(0L) }
@@ -46,8 +54,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
     val routes = remember { mutableStateMapOf<String, List<LatLng>>() }
     val lastRouteAt = remember { mutableStateMapOf<String, Long>() }
 
-    val locPermission = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
-    LaunchedEffect(Unit) { if (!locPermission.status.isGranted) locPermission.launchPermissionRequest() }
+    val locPermission = rememberDisclosedPermission(Disclosure.LOCATION)
 
     LaunchedEffect(event?.id) {
         while (true) { remaining = event?.remainingMillis() ?: 0L; delay(1_000) }
@@ -60,7 +67,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
         while (true) {
             val ev = event
             if (ev != null) {
-                val current = locations
+                val current = allLocations.filter { it.userId !in blocked }
                 val now = System.currentTimeMillis()
                 current.forEach { p ->
                     val last = lastRouteAt[p.userId]
@@ -77,7 +84,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
         }
     }
 
-    CoffeeScaffold(stringResource(R.string.ls_title), nav, "launched/$eventId") { mod ->
+    CoffeeScaffold(stringResource(R.string.ls_title), nav, "launched/$eventId", maxWidth = Dp.Unspecified) { mod ->
         val e: CoffeeEvent? = event
         if (e == null) {
             Box(mod.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -86,80 +93,145 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
 
         val min = (remaining / 60_000).coerceAtLeast(0)
         val sec = (remaining % 60_000 / 1_000).coerceAtLeast(0)
-        val finished = remaining <= 0
+        val allArrived = e.completedAt > 0L   // tutti gli invitati sul posto: timer chiuso
+        val finished = remaining <= 0 || allArrived
         val urgent = remaining in 1 until 60_000
         val timerColor = when {
+            allArrived -> MaterialTheme.colorScheme.primary
             finished -> MaterialTheme.colorScheme.error
             urgent -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.primary
         }
 
-        Column(mod.fillMaxSize().padding(16.dp)) {
-
-            // --- INTESTAZIONE: hai lanciato + amici in arrivo + countdown ---
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ls_launched), style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                        Text(e.barName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (finished) stringResource(R.string.ls_timeout)
-                            else stringResource(R.string.ls_incoming, locations.size, min),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(stringResource(R.string.common_time), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            String.format("%02d:%02d", min, sec),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black, color = timerColor
-                        )
+        // --- MAPPA LIVE: bar + chi ha accettato (marker + linea verso il bar) + la tua posizione ---
+        val markers = buildList {
+            add(GeoMarker(e.barLat, e.barLng, "${e.barName} \u2615", coffee = true))
+            locations.forEach { add(GeoMarker(it.lat, it.lng, it.name, photo = it.photo)) }
+        }
+        val lines = locations.filter { it.userId !in routes }
+            .map { GeoLine(it.lat, it.lng, e.barLat, e.barLng) }
+        val routePolylines = routes.values.toList()
+        // --- chi ho invitato / chi ha accettato (per l'elenco in sovraimpressione) ---
+        val evResp = responses.filter { it.eventId == eventId && it.fromId !in blocked }
+        val latestByPerson = evResp.groupBy { it.fromId }
+            .mapValues { entry -> entry.value.maxByOrNull { it.updatedAt } }
+        val accepted = latestByPerson.values.filterNotNull()
+            .filter { it.status == "accepted" }.sortedBy { it.fromName.lowercase() }
+        val declined = latestByPerson.values.filterNotNull()
+            .filter { it.status == "declined" }.sortedBy { it.fromName.lowercase() }
+        val respondedIds = latestByPerson.keys
+        val invitedTotal = e.invitedIds.size
+        val waiting = e.invitedIds.count { it !in respondedIds && it !in blocked }
+        val arrivedIds = locations.filter { it.arrived }.map { it.userId }.toSet()
+        val onWayIds = locations.map { it.userId }.toSet()
+        val hasList = accepted.isNotEmpty() || declined.isNotEmpty()
+        AdaptiveSplit(
+            mod.padding(16.dp),
+            top = {
+                // --- INTESTAZIONE: hai lanciato + amici in arrivo + countdown ---
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ls_launched), style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                            Text(e.barName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (allArrived) stringResource(R.string.ls_all_arrived)
+                                else if (finished) stringResource(R.string.ls_timeout)
+                                else stringResource(R.string.ls_incoming, locations.size, min),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(stringResource(R.string.common_time), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (allArrived) "00:00" else String.format("%02d:%02d", min, sec),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Black, color = timerColor
+                            )
+                        }
                     }
                 }
+                // --- ANCHE CHI HA LANCIATO DEVE ARRIVARE: GPS, oppure questo tasto ---
+                if (!finished && e.mode == "CERCHIA") {
+                    Spacer(Modifier.height(10.dp))
+                    if (e.launcherArrived) {
+                        Text(stringResource(R.string.ls_me_arrived), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp))
+                    } else {
+                        Button(
+                            onClick = { scope.launch { CoffeeRepository.markLauncherArrived(eventId) } },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                            shape = MaterialTheme.shapes.large
+                        ) { ButtonText(stringResource(R.string.tr_confirm_arrival)) }
+                    }
+                }
+            },
+            bottom = {
+                if (finished) {
+                    // --- TIMER SCADUTO: 3 opzioni ---
+                    Button(
+                        onClick = { nav.goFresh("selfie/$eventId") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                        shape = MaterialTheme.shapes.large
+                    ) { ButtonText(stringResource(R.string.ls_selfie)) }
+
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = { nav.goFresh("launch") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        shape = MaterialTheme.shapes.large
+                    ) { ButtonText(stringResource(R.string.ls_relaunch)) }
+
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = { nav.goFresh("home") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.ls_home)) }
+                } else {
+                    if (e.mode == "CERCHIA") {
+                        OutlinedButton(
+                            onClick = { nav.goFresh("inviteCircle/$eventId") },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                            shape = MaterialTheme.shapes.large
+                        ) { Text(stringResource(R.string.ic_title)) }
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    Button(
+                        onClick = { },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Text(
+                            stringResource(R.string.ls_new_in).trim() + " " + String.format("%02d:%02d", min, sec),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    TextButton(
+                        onClick = { showCancel = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.ls_cancel), color = MaterialTheme.colorScheme.error) }
+                }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            // --- MAPPA LIVE: bar + chi ha accettato (marker + linea verso il bar) + la tua posizione ---
-            val markers = buildList {
-                add(GeoMarker(e.barLat, e.barLng, "${e.barName} \u2615", coffee = true))
-                locations.forEach { add(GeoMarker(it.lat, it.lng, it.name, photo = it.photo)) }
-            }
-            val lines = locations.filter { it.userId !in routes }
-                .map { GeoLine(it.lat, it.lng, e.barLat, e.barLng) }
-            val routePolylines = routes.values.toList()
-
-            // --- chi ho invitato / chi ha accettato (per l'elenco in sovraimpressione) ---
-            val evResp = responses.filter { it.eventId == eventId }
-            val latestByPerson = evResp.groupBy { it.fromId }
-                .mapValues { entry -> entry.value.maxByOrNull { it.updatedAt } }
-            val accepted = latestByPerson.values.filterNotNull()
-                .filter { it.status == "accepted" }.sortedBy { it.fromName.lowercase() }
-            val declined = latestByPerson.values.filterNotNull()
-                .filter { it.status == "declined" }.sortedBy { it.fromName.lowercase() }
-            val respondedIds = latestByPerson.keys
-            val invitedTotal = e.invitedIds.size
-            val waiting = e.invitedIds.count { it !in respondedIds }
-            val arrivedIds = locations.filter { it.arrived }.map { it.userId }.toSet()
-            val onWayIds = locations.map { it.userId }.toSet()
-            val hasList = accepted.isNotEmpty() || declined.isNotEmpty()
-
+        ) { area ->
             Box(
-                Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.large)
+                area.clip(MaterialTheme.shapes.large)
             ) {
                 AppMap(
                     modifier = Modifier.fillMaxSize(),
                     centerLat = e.barLat, centerLng = e.barLng, zoom = 15.0,
                     markers = markers, lines = lines, polylines = routePolylines,
-                    showMyLocation = locPermission.status.isGranted
+                    showMyLocation = locPermission.isGranted
                 )
                 // Banner "in attesa" solo quando non c'è ancora NESSUNA info da mostrare (niente sovrapposizioni)
                 if (locations.isEmpty() && !hasList && invitedTotal == 0) {
@@ -204,14 +276,14 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
                                         r.fromId in onWayIds -> stringResource(R.string.ls_p_incoming)
                                         else -> stringResource(R.string.ls_p_accepted)
                                     }
-                                    ParticipantRow(r.fromName, st, MaterialTheme.colorScheme.primary)
+                                    ParticipantRow(r.fromName, st, MaterialTheme.colorScheme.primary) { reporting = r }
                                 }
                                 declined.forEach { r ->
                                     ParticipantRow(
                                         r.fromName,
                                         stringResource(R.string.ls_p_declined),
                                         MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    ) { reporting = r }
                                 }
                             }
                             if (waiting > 0) {
@@ -233,56 +305,10 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-
-            if (finished) {
-                // --- TIMER SCADUTO: 3 opzioni ---
-                Button(
-                    onClick = { nav.goFresh("selfie/$eventId") },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = MaterialTheme.shapes.large
-                ) { Text(stringResource(R.string.ls_selfie), fontWeight = FontWeight.Bold) }
-
-                Spacer(Modifier.height(10.dp))
-                FilledTonalButton(
-                    onClick = { nav.goFresh("launch") },
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.large
-                ) { Text(stringResource(R.string.ls_relaunch), fontWeight = FontWeight.Bold) }
-
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = { nav.goFresh("home") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.ls_home)) }
-            } else {
-                if (e.mode == "CERCHIA") {
-                    OutlinedButton(
-                        onClick = { nav.goFresh("inviteCircle/$eventId") },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = MaterialTheme.shapes.large
-                    ) { Text(stringResource(R.string.ic_title)) }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                Button(
-                    onClick = { },
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Text(
-                        stringResource(R.string.ls_new_in).trim() + " " + String.format("%02d:%02d", min, sec),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                TextButton(
-                    onClick = { showCancel = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.ls_cancel), color = MaterialTheme.colorScheme.error) }
-            }
+        reporting?.let { r ->
+            ReportOrBlockDialog(r.fromId, r.fromName, eventId, onClose = { reporting = null })
         }
 
         if (showCancel) {
@@ -305,11 +331,12 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
     }
 }
 
-/** Riga compatta dell'elenco: nome a sinistra, stato (Accettato/In arrivo/Arrivato/Ha rifiutato) a destra. */
+/** Riga compatta dell'elenco: nome a sinistra, stato (Accettato/In arrivo/Arrivato/Ha rifiutato) a destra. Toccandola si segnala o blocca. */
 @Composable
-private fun ParticipantRow(name: String, status: String, statusColor: androidx.compose.ui.graphics.Color) {
+private fun ParticipantRow(name: String, status: String, statusColor: androidx.compose.ui.graphics.Color, onReport: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.rb_title), onClick = onReport)
+            .heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -327,5 +354,8 @@ private fun ParticipantRow(name: String, status: String, statusColor: androidx.c
             fontWeight = FontWeight.Bold,
             color = statusColor
         )
+        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.rb_title),
+            modifier = Modifier.padding(start = 4.dp).size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

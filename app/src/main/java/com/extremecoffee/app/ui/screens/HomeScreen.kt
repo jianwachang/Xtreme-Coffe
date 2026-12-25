@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import com.extremecoffee.app.ui.screenInsets
+import com.extremecoffee.app.ui.MaxContentWidth
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -107,6 +109,7 @@ fun HomeScreen(nav: NavController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = screenInsets,
         bottomBar = { AppBottomBar(nav, "home") }
     ) { inner ->
         PullToRefreshBox(
@@ -116,6 +119,7 @@ fun HomeScreen(nav: NavController) {
         ) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = MaxContentWidth).fillMaxWidth()
                     .padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 12.dp)
             ) {
                 // ---- App bar ----
@@ -202,8 +206,7 @@ fun HomeScreen(nav: NavController) {
                                     Text(stringResource(R.string.home_btn_blocked),
                                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 13.dp),
                                         color = HeroEnd.copy(alpha = 0.75f),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1, softWrap = false)
+                                        style = MaterialTheme.typography.labelLarge)
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(
@@ -293,6 +296,7 @@ fun HomeScreen(nav: NavController) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatCard(modifier: Modifier, label: String, icon: ImageVector, value: String, unit: String, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = MaterialTheme.shapes.large,
@@ -304,11 +308,11 @@ private fun StatCard(modifier: Modifier, label: String, icon: ImageVector, value
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            // L'unità va a capo sotto il numero se la scheda è stretta o il testo ingrandito
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(value, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
                 Text(unit, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 7.dp))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Bottom).padding(bottom = 7.dp))
             }
         }
     }

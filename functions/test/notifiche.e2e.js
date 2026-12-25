@@ -87,6 +87,14 @@ test("niente push se scaduto, annullato, in amicizia o senza token", async () =>
   assert.equal((await sent(1, 4000)).length, 0);
 });
 
+test("chi ha bloccato chi lancia non riceve l'invito, gli altri si'", async () => {
+  await db.doc("tokens/luca").update({ blocked: ["anna"] });
+  await db.doc("events/e1").set(caffe({ invitedIds: ["luca", "john"] }));
+  const s = await sent(1);
+  assert.deepEqual(s.map((m) => m.token), ["tok-john"]);
+  assert.equal(s[0].data.launcherId, "anna");
+});
+
 test("annullamento: avvisa gli invitati con un messaggio che toglie l'invito", async () => {
   await db.doc("events/e1").set(caffe({ invitedIds: ["luca"] })); await sent(1);
   await db.doc("events/e1").update({ cancelled: true });

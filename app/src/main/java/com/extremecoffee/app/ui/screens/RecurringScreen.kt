@@ -5,6 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,14 +22,15 @@ import com.extremecoffee.app.data.Reminders
 import com.extremecoffee.app.ui.CoffeeScaffold
 import java.util.Calendar
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecurringScreen(nav: NavController) {
     val context = LocalContext.current
     var items by remember { mutableStateOf(Reminders.all(context)) }
-    var dow by remember { mutableStateOf(Calendar.MONDAY) }
-    var hour by remember { mutableStateOf(16) }
-    var minute by remember { mutableStateOf(0) }
-    var label by remember { mutableStateOf("") }
+    var dow by rememberSaveable { mutableStateOf(Calendar.MONDAY) }
+    var hour by rememberSaveable { mutableStateOf(16) }
+    var minute by rememberSaveable { mutableStateOf(0) }
+    var label by rememberSaveable { mutableStateOf("") }
 
     val days = listOf(
         R.string.rec_d_mon to Calendar.MONDAY, R.string.rec_d_tue to Calendar.TUESDAY,
@@ -44,7 +48,10 @@ fun RecurringScreen(nav: NavController) {
 
             Text(stringResource(R.string.rec_day), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Con i caratteri ingranditi i giorni vanno su due righe invece di spezzarsi
+            val perRow = if (LocalDensity.current.fontScale > 1.2f || LocalConfiguration.current.screenWidthDp < 340) 4 else 7
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = perRow,
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 days.forEach { (nameRes, value) ->
                     val selected = dow == value
                     Surface(
@@ -64,9 +71,9 @@ fun RecurringScreen(nav: NavController) {
 
             Text(stringResource(R.string.rec_time), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stepper(value = hour.toString(), onMinus = { hour = (hour + 23) % 24 }, onPlus = { hour = (hour + 1) % 24 })
-                Text(" : ", style = MaterialTheme.typography.titleLarge)
+                Text(" : ", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterVertically))
                 Stepper(value = "%02d".format(minute), onMinus = { minute = (minute + 55) % 60 }, onPlus = { minute = (minute + 5) % 60 })
             }
             Spacer(Modifier.height(16.dp))

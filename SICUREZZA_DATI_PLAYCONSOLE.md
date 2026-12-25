@@ -15,7 +15,7 @@ così da evitare discrepanze — che Google sanziona.
 - **Nessuna condivisione** di dati con terze parti: Firebase/Google (Firestore, FCM,
   Auth, Maps/Places/Location) agiscono come **fornitori di servizi**, non come terze parti.
 - Le **foto** delle Selfie Coffee restano sul dispositivo; la condivisione è un'azione
-  avviata dall'utente → **non** si dichiara.
+  avviata dall'utente → **non** si dichiara. La **foto profilo** invece viene inviata: vedi tabella C.
 
 ## B. Risposte alle domande iniziali
 | Domanda | Risposta |
@@ -34,6 +34,7 @@ così da evitare discrepanze — che Google sanziona.
 | **Info personali → Numero di telefono** | Firebase Auth (telefono) + `users/{phone}` | Salvato | **Obbligatorio** | Funzionalità dell'app; Gestione dell'account | No |
 | **Info personali → ID utente** | id account/dispositivo (`launcherId`/`fromId`) | Salvato | **Obbligatorio** | Funzionalità dell'app; Gestione dell'account | No |
 | **Contatti → Contatti** | i numeri della rubrica vengono inviati a Firestore solo per trovare gli amici già registrati (query `whereIn`), non vengono archiviati | Solo in memoria | **Facoltativo** (permesso) | Funzionalità dell'app | **Sì (effimero)** |
+| **Foto e video → Foto** | foto profilo (facoltativa) salvata in `events` e `events/{id}/locations` e mostrata agli altri utenti | Salvata | **Facoltativo** | Funzionalità dell'app | No |
 | **ID dispositivo o altri ID** | token FCM salvato in `tokens/{id}` + Firebase Installation ID | Salvato | **Obbligatorio** | Funzionalità dell'app; Comunicazioni dello sviluppatore (notifiche push) | No |
 
 ### Note sulle scelte
@@ -49,7 +50,7 @@ così da evitare discrepanze — che Google sanziona.
   non dall'app: non va nel modulo Sicurezza dei dati, è coperta dalla Privacy Policy).
 
 ## D. Da NON selezionare (non applicabile)
-Email, Indirizzo, Foto/Video, Audio, File/Documenti, Calendario, Messaggi (SMS/email/in-app),
+Email, Indirizzo, Video, Audio, File/Documenti, Calendario, Messaggi (SMS/email/in-app),
 Cronologia navigazione web, Info finanziarie, Salute/Fitness, Log arresti anomali/Diagnostica
 (nessun SDK di analytics/crash), Cronologia ricerche in-app*, App installate.
 
@@ -71,6 +72,13 @@ essere massimamente prudente puoi aggiungerla come *raccolta + effimera*, finali
    READ_CONTACTS, POST_NOTIFICATIONS, CAMERA, WRITE_EXTERNAL_STORAGE. Sono coerenti con le
    funzioni dichiarate. `WRITE_EXTERNAL_STORAGE` è già correttamente limitato con
    `android:maxSdkVersion="28"` (non richiesto su Android 10+): nessuna azione necessaria.
+
+4. **Spiegazione e consenso** nell'app prima dei permessi contatti e posizione (dalla 1.3.5).
+5. **Contenuti degli utenti** (nome, foto, inviti, radar): termini accettati alla registrazione,
+   "Segnala o blocca" su inviti, notifiche e partecipanti, elenco in Account → Persone bloccate.
+   Le segnalazioni arrivano via email al contatto dell'app: vanno lette e gestite.
+6. **READ_CONTACTS**: se Play Console chiede la dichiarazione, l'uso è trovare quali contatti
+   hanno già l'app. Nuove regole su contatti e posizione dal 27 gennaio 2027.
 
 ## G. Dopo l'invio
 Google esamina in fase di revisione dell'app; le info compaiono nella scheda dello Store.

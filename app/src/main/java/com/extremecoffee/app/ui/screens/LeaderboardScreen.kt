@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.extremecoffee.app.ui.ShrinkText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.Circles
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.LeaderEntry
@@ -22,26 +27,22 @@ import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.readContacts
 import com.extremecoffee.app.ui.TabScaffold
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun LeaderboardScreen(nav: NavController) {
     val context = LocalContext.current
     val anonLabel = stringResource(R.string.anon)
-    val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
+    val perm = rememberDisclosedPermission(Disclosure.CONTACTS)
     val circles = remember { Circles.all(context) }
-    var selectedCircleId by remember { mutableStateOf<String?>(null) }
+    var selectedCircleId by rememberSaveable { mutableStateOf<String?>(null) }
     var entries by remember { mutableStateOf<List<LeaderEntry>?>(null) }
-    var metric by remember { mutableStateOf(0) } // 0=totale 1=lanciati 2=partecipati
+    var metric by rememberSaveable { mutableStateOf(0) } // 0=totale 1=lanciati 2=partecipati
 
-    LaunchedEffect(perm.status.isGranted, selectedCircleId) {
+    LaunchedEffect(perm.isGranted, selectedCircleId) {
         val circle = circles.firstOrNull { it.id == selectedCircleId }
-        if (circle == null && !perm.status.isGranted) { perm.launchPermissionRequest(); return@LaunchedEffect }
+        if (circle == null && !perm.isGranted) return@LaunchedEffect
         entries = null
         val users = LinkedHashMap<String, String>()
         users[Profile.id(context)] = Profile.name(context).ifBlank { context.getString(R.string.lb_you) }
@@ -71,15 +72,19 @@ fun LeaderboardScreen(nav: NavController) {
             // selettore metrica
             val labels = listOf(stringResource(R.string.lb_total), stringResource(R.string.lb_launched), stringResource(R.string.lb_joined))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                labels.forEachIndexed { i, l -> SelectChip(l, metric == i, Modifier.weight(1f)) { metric = i } }
+                labels.forEachIndexed { i, l -> SelectChip(l, metric == i, Modifier.weight(1f), hPad = 4.dp) { metric = i } }
             }
             Spacer(Modifier.height(16.dp))
 
             val e = entries
             when {
-                selectedCircleId == null && !perm.status.isGranted -> Text(
-                    stringResource(R.string.lb_need_contacts),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                selectedCircleId == null && !perm.isGranted -> {
+                    Text(
+                        stringResource(R.string.lb_need_contacts),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { perm.request() }) { Text(stringResource(R.string.ic_perm_btn)) }
+                }
                 e == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp)); Text(stringResource(R.string.lb_calc))
@@ -118,12 +123,12 @@ fun LeaderboardScreen(nav: NavController) {
 }
 
 @Composable
-private fun SelectChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SelectChip(label: String, selected: Boolean, modifier: Modifier = Modifier, hPad: Dp = 14.dp, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = MaterialTheme.shapes.small,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier) {
-        Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        ShrinkText(label, max = 12f, min = 9f, modifier = Modifier.padding(horizontal = hPad, vertical = 8.dp),
+            style = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface))
     }
 }

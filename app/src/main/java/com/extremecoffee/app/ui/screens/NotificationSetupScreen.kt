@@ -15,6 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.extremecoffee.app.ui.ButtonText
+import com.extremecoffee.app.ui.screenInsets
+import com.extremecoffee.app.ui.MaxContentWidth
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +86,10 @@ fun NotificationSetupScreen(nav: NavController) {
     LaunchedEffect(ready) { if (ready && !autostart) finish() }
     BackHandler { finish() }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = screenInsets) { inner ->
         Column(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
+                .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = MaxContentWidth).fillMaxWidth().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(24.dp))
@@ -112,8 +116,8 @@ fun NotificationSetupScreen(nav: NavController) {
             Spacer(Modifier.height(24.dp))
             if (ready) {
                 Button(onClick = { finish() }, shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(stringResource(R.string.ns_continue), fontWeight = FontWeight.Bold)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    ButtonText(stringResource(R.string.ns_continue))
                 }
             } else {
                 TextButton(onClick = { finish() }) { Text(stringResource(R.string.ns_later)) }
@@ -138,7 +142,7 @@ private fun SetupStep(title: String, text: String, button: String, done: Boolean
             if (!done) {
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onClick, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-                    Text(button, fontWeight = FontWeight.Bold)
+                    ButtonText(button)
                 }
             }
         }

@@ -78,7 +78,9 @@ async function sendInvites(eventId, ev, invitedIds) {
   if (expiresAt <= Date.now()) return;
 
   const launcherId = String(ev.launcherId || "");
-  const docs = await tokenDocs(invitedIds.filter((id) => id !== launcherId));
+  // Chi ha bloccato chi lancia non riceve il push (elenco "blocked" scritto dall'app)
+  const docs = (await tokenDocs(invitedIds.filter((id) => id !== launcherId)))
+    .filter((d) => !(Array.isArray(d.data().blocked) && d.data().blocked.includes(launcherId)));
   if (docs.length === 0) return;
 
   const name = ev.launcherName || "Qualcuno";
@@ -90,7 +92,7 @@ async function sendInvites(eventId, ev, invitedIds) {
     android.notification.notificationCount = 1;
     return {
       notification: { title: T.inviteTitle[lang](name), body: T.inviteBody[lang](bar, mins) },
-      data: { eventId, expiresAt: String(expiresAt), nav_route: "invite/" + eventId },
+      data: { eventId, launcherId, expiresAt: String(expiresAt), nav_route: "invite/" + eventId },
       android,
       token: d.data().token,
     };

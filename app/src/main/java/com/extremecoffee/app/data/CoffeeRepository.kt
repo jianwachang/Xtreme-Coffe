@@ -75,6 +75,27 @@ object CoffeeRepository {
     }
     fun declineLocally(eventId: String) = addDeclined(eventId)
 
+    /** Persone bloccate (id -> nome): i loro inviti e i loro caffè sul radar non si vedono più. */
+    private val blockedState = MutableStateFlow<Map<String, String>>(emptyMap())
+    fun blockedUsers(): StateFlow<Map<String, String>> = blockedState
+    fun setBlocked(users: Map<String, String>) { blockedState.value = users }
+    fun block(context: Context, userId: String, name: String) {
+        if (userId.isNotBlank()) saveBlocked(context, Profile.blocked(context) + (userId to name))
+    }
+    fun unblock(context: Context, userId: String) = saveBlocked(context, Profile.blocked(context) - userId)
+
+    private fun saveBlocked(context: Context, users: Map<String, String>) {
+        Profile.setBlocked(context, users)
+        setBlocked(users)
+        // Il server legge questo elenco per non mandare il push dell'invito
+        val me = Profile.id(context)
+        com.extremecoffee.app.AuthGate.whenReady {
+            runCatching {
+                db?.collection("tokens")?.document(me)?.set(mapOf("blocked" to users.keys.toList()), SetOptions.merge())
+            }
+        }
+    }
+
     private val responsesState = MutableStateFlow<List<InviteResponse>>(emptyList())
     private val responsesQuery = LiveQuery { id, onSnap ->
         db?.collection("responses")?.whereEqualTo("launcherId", id)?.addSnapshotListener(onSnap)
@@ -279,6 +300,25 @@ object CoffeeRepository {
         }
     }
 
+    /** Chi ha lanciato è sul posto (GPS o tasto "Sono arrivato"). */
+    suspend fun markLauncherArrived(eventId: String) {
+        eventsState.value[eventId]?.let { putEvent(it.copy(launcherArrived = true)) }
+        runCatching {
+            db?.collection("events")?.document(eventId)
+                ?.set(mapOf("launcherArrived" to true), SetOptions.merge())?.await()
+        }
+    }
+
+    /** Sono arrivati tutti: il timer si chiude anche per chi ha lanciato. */
+    suspend fun completeCoffee(eventId: String) {
+        val now = System.currentTimeMillis()
+        eventsState.value[eventId]?.let { putEvent(it.copy(completedAt = now)) }
+        runCatching {
+            db?.collection("events")?.document(eventId)
+                ?.set(mapOf("completedAt" to now), SetOptions.merge())?.await()
+        }
+    }
+
     suspend fun acceptInvite(eventId: String, me: ParticipantLocation) = updateMyLocation(eventId, me)
 
     suspend fun updateMyLocation(eventId: String, me: ParticipantLocation) {
@@ -314,14 +354,27 @@ object CoffeeRepository {
         // eventi lanciati da me (+ eventuali posizioni live) e mie risposte
         runCatching {
             d?.collection("events")?.whereEqualTo("launcherId", id)?.get()?.await()
-                ?.documents?.forEach { it.reference.delete() }
+                ?.documents?.forEach { ev ->
+                    runCatching {
+                        ev.reference.collection("locations").get().await().documents.forEach { it.reference.delete().await() }
+                    }
+                    runCatching { ev.reference.delete().await() }
+                }
         }
+        // le mie risposte + la mia posizione negli eventi degli altri
         runCatching {
             d?.collection("responses")?.whereEqualTo("fromId", id)?.get()?.await()
-                ?.documents?.forEach { it.reference.delete() }
+                ?.documents?.forEach { r ->
+                    val eventId = r.getString("eventId")
+                    if (!eventId.isNullOrBlank()) runCatching {
+                        d.collection("events").document(eventId).collection("locations").document(id).delete().await()
+                    }
+                    runCatching { r.reference.delete().await() }
+                }
         }
         // pulizia stato locale (id, profilo, foto, flag)
         Profile.clearAll(context)
+        setBlocked(emptyMap())
     }
 
     /** Registra il mio numero nel registro "users" (chi ha l'app). Idempotente. */
@@ -399,7 +452,8 @@ object CoffeeRepository {
         if (userId.isBlank()) return
         runCatching {
             db?.collection("events")?.document(eventId)
-                ?.update("invitedIds", FieldValue.arrayUnion(userId))?.await()
+                // un nuovo invitato deve ancora arrivare: se il timer era già chiuso, riparte
+                ?.update("invitedIds", FieldValue.arrayUnion(userId), "completedAt", 0L)?.await()
         }
     }
 
@@ -440,9 +494,9 @@ object CoffeeRepository {
                     }
             }
         }
-        return eventsState.map { m ->
+        return combine(eventsState, blockedState) { m, blocked ->
             val now = System.currentTimeMillis()
-            m.values.filter { it.mode == "AMICIZIA" && !it.cancelled && it.remainingMillis(now) > 0 }
+            m.values.filter { it.mode == "AMICIZIA" && it.launcherId !in blocked && !it.cancelled && it.remainingMillis(now) > 0 }
                 .sortedByDescending { it.createdAt }
         }
     }
@@ -466,7 +520,8 @@ object CoffeeRepository {
 
     private fun activeInvites(list: List<CoffeeEvent>, declined: Set<String>, myId: String): List<CoffeeEvent> {
         val now = System.currentTimeMillis()
-        return list.filter { it.launcherId != myId && !it.cancelled && it.remainingMillis(now) > 0 && it.id !in declined }
+        return list.filter { it.launcherId != myId && !it.cancelled && it.remainingMillis(now) > 0 && it.id !in declined &&
+            it.launcherId !in blockedState.value }
             .sortedByDescending { it.createdAt }
     }
 
@@ -477,14 +532,14 @@ object CoffeeRepository {
     /** "Hai ricevuto un Extreme Coffee": eventi lanciati da ALTRI, ancora attivi. */
     fun incomingInvites(myId: String): Flow<List<CoffeeEvent>> {
         ensureIncomingListener(myId)
-        return combine(invitedEventsState, declinedState) { list, declined -> activeInvites(list, declined, myId) }
+        return combine(invitedEventsState, declinedState, blockedState) { list, declined, _ -> activeInvites(list, declined, myId) }
     }
 
     /** Centro notifiche: TUTTI gli Extreme Coffee ricevuti (anche scaduti/annullati), piu' recenti prima. */
     fun allMyInvites(myId: String): Flow<List<CoffeeEvent>> {
         ensureIncomingListener(myId)
-        return invitedEventsState.map { list ->
-            list.filter { it.launcherId != myId }
+        return combine(invitedEventsState, blockedState) { list, blocked ->
+            list.filter { it.launcherId != myId && it.launcherId !in blocked }
                 .sortedByDescending { it.createdAt }
         }
     }

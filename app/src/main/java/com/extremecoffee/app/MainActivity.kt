@@ -17,8 +17,11 @@ import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.Reminders
+import com.extremecoffee.app.data.locationFlow
 import com.extremecoffee.app.data.RetentionScheduler
 import com.google.firebase.auth.FirebaseAuth
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.TermsGate
 import com.extremecoffee.app.ui.screens.*
 import com.extremecoffee.app.ui.theme.ExtremeCoffeeTheme
 import com.google.firebase.messaging.FirebaseMessaging
@@ -141,6 +144,30 @@ private fun cleanInviteNotifications(context: android.content.Context, myId: Str
         CoffeeRepository.currentInvites(myId).isEmpty()) Notifier.cancelUntaggedPushes(context)
 }
 
+/**
+ * Chi ha lanciato: appena lui e tutti gli invitati (tranne chi ha rifiutato) sono sul posto, il suo
+ * timer si chiude, qualunque schermata stia guardando. Il suo arrivo è rilevato qui dal GPS, oppure
+ * dichiarato col tasto nella schermata di stato.
+ */
+@Composable
+private fun CloseTimerWhenAllArrived(myId: String) {
+    val event = remember(myId) { CoffeeRepository.myActiveEvent(myId) }.collectAsState(initial = null).value ?: return
+    val locations by remember(event.id) { CoffeeRepository.participantLocations(event.id) }.collectAsState(initial = emptyList())
+    val responses by CoffeeRepository.responsesForMe(myId).collectAsState()
+    val done = event.remainingMillis() > 0 && event.everyoneArrived(responses, locations)
+    LaunchedEffect(event.id, done) { if (done) CoffeeRepository.completeCoffee(event.id) }
+
+    val context = LocalContext.current
+    LaunchedEffect(event.id, event.launcherArrived) {
+        if (event.launcherArrived || event.mode != "CERCHIA") return@LaunchedEffect
+        // Il permesso può arrivare dopo (lo chiedono le schermate di lancio e di stato)
+        while (!Disclosure.LOCATION.allowed(context)) delay(3_000)
+        locationFlow(context).collect { (lat, lng) ->
+            if (event.isAtBar(lat, lng)) CoffeeRepository.markLauncherArrived(event.id)
+        }
+    }
+}
+
 @Composable
 fun ExtremeCoffeeApp(initialRoute: String?) {
     val context = LocalContext.current
@@ -212,6 +239,7 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     LaunchedEffect(Unit) {
         CoffeeRepository.setDeclined(Profile.declined(context))
         CoffeeRepository.setJoined(Profile.joinedEvent(context))
+        CoffeeRepository.setBlocked(Profile.blocked(context))
     }
 
     // Mi registro nel registro "users" (se ho già messo il numero) così gli amici mi trovano
@@ -259,6 +287,8 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
         if (maxTs > lastSeen) Profile.setLastRespSeen(context, maxTs)
     }
 
+    CloseTimerWhenAllArrived(myId)
+
     ExtremeCoffeeTheme {
         NavHost(navController = nav, startDestination = start) {
             composable("register") { RegisterScreen(nav) }
@@ -296,6 +326,8 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
             composable("notifications") { NotificationsScreen(nav) }
             composable("circles") { CirclesScreen(nav) }
             composable("inviteFriends") { InviteFriendsScreen(nav) }
+            composable("blocked") { BlockedUsersScreen(nav) }
         }
+        TermsGate()
     }
 }
