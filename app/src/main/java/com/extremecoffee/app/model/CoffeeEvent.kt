@@ -18,11 +18,24 @@ data class CoffeeEvent(
     val acceptedCount: Int = 0,
     val invitedIds: List<String> = emptyList(),
     val launcherPhoto: String = "",   // avatar piccolo (base64) di chi ha lanciato
-    val cancelled: Boolean = false    // true se il lanciatore ha annullato l'Extreme Coffee
+    val cancelled: Boolean = false,   // true se il lanciatore ha annullato l'Extreme Coffee
+    val completedAt: Long = 0L        // quando sono arrivati TUTTI gli invitati: timer chiuso (0 = in corso)
 ) {
-    /** Millisecondi rimanenti prima della scadenza dell'Extreme Coffee */
+    /** Millisecondi rimanenti prima della scadenza dell'Extreme Coffee (0 se sono già arrivati tutti) */
     fun remainingMillis(now: Long = System.currentTimeMillis()): Long =
-        (createdAt + minutes * 60_000L) - now
+        if (completedAt > 0L) 0L else (createdAt + minutes * 60_000L) - now
+
+    /**
+     * true quando ogni invitato che non ha rifiutato è sul posto (rilevato dalla posizione o dal
+     * tasto "Sono arrivato"). Chi non ha ancora risposto conta come NON arrivato; se hanno
+     * rifiutato tutti non è arrivato nessuno, quindi il timer prosegue.
+     */
+    fun allGuestsArrived(responses: List<InviteResponse>, locations: List<ParticipantLocation>): Boolean {
+        val declined = responses.filter { it.eventId == id && it.status == "declined" }.map { it.fromId }.toSet()
+        val expected = invitedIds.toSet() - declined - launcherId
+        val arrived = locations.filter { it.arrived }.map { it.userId }.toSet()
+        return expected.isNotEmpty() && arrived.containsAll(expected)
+    }
 }
 
 /** Posizione live di un partecipante in viaggio verso il bar */

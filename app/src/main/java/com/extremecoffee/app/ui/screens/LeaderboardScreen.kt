@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.extremecoffee.app.ui.ShrinkText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,9 +38,9 @@ fun LeaderboardScreen(nav: NavController) {
     val anonLabel = stringResource(R.string.anon)
     val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
     val circles = remember { Circles.all(context) }
-    var selectedCircleId by remember { mutableStateOf<String?>(null) }
+    var selectedCircleId by rememberSaveable { mutableStateOf<String?>(null) }
     var entries by remember { mutableStateOf<List<LeaderEntry>?>(null) }
-    var metric by remember { mutableStateOf(0) } // 0=totale 1=lanciati 2=partecipati
+    var metric by rememberSaveable { mutableStateOf(0) } // 0=totale 1=lanciati 2=partecipati
 
     LaunchedEffect(perm.status.isGranted, selectedCircleId) {
         val circle = circles.firstOrNull { it.id == selectedCircleId }
@@ -71,7 +74,7 @@ fun LeaderboardScreen(nav: NavController) {
             // selettore metrica
             val labels = listOf(stringResource(R.string.lb_total), stringResource(R.string.lb_launched), stringResource(R.string.lb_joined))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                labels.forEachIndexed { i, l -> SelectChip(l, metric == i, Modifier.weight(1f)) { metric = i } }
+                labels.forEachIndexed { i, l -> SelectChip(l, metric == i, Modifier.weight(1f), hPad = 4.dp) { metric = i } }
             }
             Spacer(Modifier.height(16.dp))
 
@@ -118,12 +121,12 @@ fun LeaderboardScreen(nav: NavController) {
 }
 
 @Composable
-private fun SelectChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SelectChip(label: String, selected: Boolean, modifier: Modifier = Modifier, hPad: Dp = 14.dp, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = MaterialTheme.shapes.small,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier) {
-        Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        ShrinkText(label, max = 12f, min = 9f, modifier = Modifier.padding(horizontal = hPad, vertical = 8.dp),
+            style = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface))
     }
 }

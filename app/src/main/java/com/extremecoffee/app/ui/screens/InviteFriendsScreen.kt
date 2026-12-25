@@ -19,6 +19,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.Dp
+import com.extremecoffee.app.ui.StringSetSaver
+import com.extremecoffee.app.ui.AdaptiveSplit
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,10 +51,10 @@ fun InviteFriendsScreen(nav: NavController) {
 
     var contacts by remember { mutableStateOf(Profile.cachedContacts(context)) }
     var registered by remember { mutableStateOf(Profile.cachedRegisteredPhones(context)) }
-    var invited by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var invited by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
     var loading by remember { mutableStateOf(false) }
     var checkingFirst by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
     val downloadUrl by CoffeeRepository.downloadUrl().collectAsState()
 
     LaunchedEffect(perm.status.isGranted) {
@@ -114,7 +118,7 @@ fun InviteFriendsScreen(nav: NavController) {
 
     fun hasAppOf(c: Contact): Boolean = normOf(c)?.let { it in registered } == true
 
-    var filter by remember { mutableStateOf("all") } // "all" | "app" | "invite"
+    var filter by rememberSaveable { mutableStateOf("all") } // "all" | "app" | "invite"
 
     val appCount = remember(contacts, registered) { contacts.count { hasAppOf(it) } }
     val inviteCount = remember(contacts, registered) { contacts.size - appCount }
@@ -140,73 +144,75 @@ fun InviteFriendsScreen(nav: NavController) {
             )
     }
 
-    CoffeeScaffold(stringResource(R.string.if_title), nav, "inviteFriends") { mod ->
-        Column(mod.fillMaxSize().padding(horizontal = 16.dp)) {
-
-            Text(
-                stringResource(R.string.if_intro1).trim() + " " +
-                    stringResource(R.string.if_intro2),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 10.dp)
-            )
-
-            if (perm.status.isGranted) {
-                if (contacts.isNotEmpty()) {
-                    if (checkingFirst) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        ) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.if_checking), style = MaterialTheme.typography.labelMedium)
-                        }
-                    } else {
-                    Text(
-                        stringResource(R.string.if_count, appCount),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clickable { filter = "app" }
-                            .padding(bottom = 6.dp)
-                    )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = filter == "all",
-                            onClick = { filter = "all" },
-                            label = { Text(stringResource(R.string.if_filter_all)) }
-                        )
-                        FilterChip(
-                            selected = filter == "app",
-                            onClick = { filter = "app" },
-                            label = { Text(stringResource(R.string.if_filter_app, appCount)) }
-                        )
-                        FilterChip(
-                            selected = filter == "invite",
-                            onClick = { filter = "invite" },
-                            label = { Text(stringResource(R.string.if_filter_invite, inviteCount)) }
-                        )
-                    }
-                    }
-                }
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it },
-                    label = { Text(stringResource(R.string.ic_search)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true, shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
+    CoffeeScaffold(stringResource(R.string.if_title), nav, "inviteFriends", maxWidth = Dp.Unspecified) { mod ->
+        AdaptiveSplit(
+            mod.padding(horizontal = 16.dp),
+            top = {
+                Text(
+                    stringResource(R.string.if_intro1).trim() + " " +
+                        stringResource(R.string.if_intro2),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 10.dp)
                 )
-                Spacer(Modifier.height(8.dp))
-            }
 
+                if (perm.status.isGranted) {
+                    if (contacts.isNotEmpty()) {
+                        if (checkingFirst) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            ) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.if_checking), style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else {
+                        Text(
+                            stringResource(R.string.if_count, appCount),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable { filter = "app" }
+                                .padding(bottom = 6.dp)
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = filter == "all",
+                                onClick = { filter = "all" },
+                                label = { Text(stringResource(R.string.if_filter_all)) }
+                            )
+                            FilterChip(
+                                selected = filter == "app",
+                                onClick = { filter = "app" },
+                                label = { Text(stringResource(R.string.if_filter_app, appCount)) }
+                            )
+                            FilterChip(
+                                selected = filter == "invite",
+                                onClick = { filter = "invite" },
+                                label = { Text(stringResource(R.string.if_filter_invite, inviteCount)) }
+                            )
+                        }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = search, onValueChange = { search = it },
+                        label = { Text(stringResource(R.string.ic_search)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true, shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        ) { area ->
             when {
                 !perm.status.isGranted -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -216,11 +222,11 @@ fun InviteFriendsScreen(nav: NavController) {
                     }
                 }
                 loading && contacts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
-                filtered.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f).padding(24.dp), Alignment.Center) {
+                filtered.isEmpty() -> Box(area.padding(24.dp), Alignment.Center) {
                     Text(stringResource(R.string.if_empty_filter),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                else -> LazyColumn(Modifier.weight(1f)) {
+                else -> LazyColumn(area) {
                     items(filtered) { c ->
                         val hasApp = normOf(c)?.let { it in registered } == true
                         FriendRow(

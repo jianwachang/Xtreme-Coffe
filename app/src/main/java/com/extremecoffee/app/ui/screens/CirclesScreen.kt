@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,8 +36,8 @@ fun CirclesScreen(nav: NavController) {
     val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
     var appContacts by remember { mutableStateOf<List<CircleMember>?>(null) }
     var circles by remember { mutableStateOf(Circles.all(context)) }
-    var name by remember { mutableStateOf("") }
-    val selected = remember { mutableStateListOf<String>() }
+    var name by rememberSaveable { mutableStateOf("") }
+    val selected = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<String>() }
 
     LaunchedEffect(perm.status.isGranted) {
         if (perm.status.isGranted) {

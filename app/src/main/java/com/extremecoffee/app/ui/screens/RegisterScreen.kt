@@ -25,6 +25,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.extremecoffee.app.ui.screenInsets
+import com.extremecoffee.app.ui.MaxContentWidth
+import com.extremecoffee.app.ui.ButtonText
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +64,7 @@ fun RegisterScreen(nav: NavController) {
     val myId = remember { Profile.id(context) }
 
     val editMode = remember { Profile.isRegistered(context) }
-    var nickname by remember { mutableStateOf(if (editMode) Profile.name(context) else "") }
+    var nickname by rememberSaveable { mutableStateOf(if (editMode) Profile.name(context) else "") }
     // Numero diviso in due: prefisso (menu a tendina) + numero nazionale (box separato).
     // In modifica profilo pre-compilo entrambi a partire dal numero già salvato; per un nuovo
     // utente il prefisso parte già impostato in base al paese del dispositivo.
@@ -68,8 +72,8 @@ fun RegisterScreen(nav: NavController) {
         if (editMode) Phones.splitForEdit(Profile.phone(context))
         else Phones.dialCodeForRegion(Phones.defaultRegion()) to ""
     }
-    var dialCode by remember { mutableStateOf(initialPhoneSplit.first) }
-    var phoneNational by remember { mutableStateOf(initialPhoneSplit.second) }
+    var dialCode by rememberSaveable { mutableStateOf(initialPhoneSplit.first) }
+    var phoneNational by rememberSaveable { mutableStateOf(initialPhoneSplit.second) }
     val phone = dialCode + phoneNational
     // Punto 4: scelta lingua alla registrazione (solo per nuovi utenti; chi ha già un profilo
     // cambia lingua dalle Impostazioni, per non alterare il flusso di modifica esistente).
@@ -102,7 +106,11 @@ fun RegisterScreen(nav: NavController) {
         modifier = Modifier.fillMaxSize()
             .semantics { testTagsAsResourceId = true }
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp)
+            .windowInsetsPadding(screenInsets)
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = MaxContentWidth)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         if (!editMode) {
             Text(
@@ -204,10 +212,10 @@ fun RegisterScreen(nav: NavController) {
                 shape = MaterialTheme.shapes.medium,
                 color = Color.Transparent,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.width(108.dp).height(58.dp).testTag("reg_dialcode")
+                modifier = Modifier.widthIn(min = 108.dp).width(IntrinsicSize.Max).heightIn(min = 58.dp).testTag("reg_dialcode")
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -328,13 +336,13 @@ fun RegisterScreen(nav: NavController) {
         Button(
             enabled = !loading && nickname.isNotBlank() && normPhone != null,
             onClick = submit,
-            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("reg_submit"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("reg_submit"),
             shape = MaterialTheme.shapes.large
         ) {
             if (loading) CircularProgressIndicator(
                 strokeWidth = 2.dp, modifier = Modifier.size(20.dp),
                 color = MaterialTheme.colorScheme.onPrimary
-            ) else Text(if (editMode) stringResource(R.string.reg_save) else stringResource(R.string.reg_create), fontWeight = FontWeight.Bold)
+            ) else ButtonText(if (editMode) stringResource(R.string.reg_save) else stringResource(R.string.reg_create))
         }
 
         if (editMode) {
@@ -342,7 +350,7 @@ fun RegisterScreen(nav: NavController) {
             OutlinedButton(
                 onClick = { nav.goFresh("home") },
                 enabled = !loading,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 shape = MaterialTheme.shapes.large
             ) {
                 Text(stringResource(R.string.common_cancel), fontWeight = FontWeight.SemiBold)

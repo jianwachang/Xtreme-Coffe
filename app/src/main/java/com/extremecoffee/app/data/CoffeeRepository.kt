@@ -279,6 +279,16 @@ object CoffeeRepository {
         }
     }
 
+    /** Tutti gli invitati sono arrivati: il timer si chiude anche per chi ha lanciato. */
+    suspend fun completeCoffee(eventId: String) {
+        val now = System.currentTimeMillis()
+        eventsState.value[eventId]?.let { putEvent(it.copy(completedAt = now)) }
+        runCatching {
+            db?.collection("events")?.document(eventId)
+                ?.set(mapOf("completedAt" to now), SetOptions.merge())?.await()
+        }
+    }
+
     suspend fun acceptInvite(eventId: String, me: ParticipantLocation) = updateMyLocation(eventId, me)
 
     suspend fun updateMyLocation(eventId: String, me: ParticipantLocation) {
@@ -399,7 +409,8 @@ object CoffeeRepository {
         if (userId.isBlank()) return
         runCatching {
             db?.collection("events")?.document(eventId)
-                ?.update("invitedIds", FieldValue.arrayUnion(userId))?.await()
+                // un nuovo invitato deve ancora arrivare: se il timer era già chiuso, riparte
+                ?.update("invitedIds", FieldValue.arrayUnion(userId), "completedAt", 0L)?.await()
         }
     }
 

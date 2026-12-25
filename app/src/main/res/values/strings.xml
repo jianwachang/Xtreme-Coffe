@@ -196,6 +196,7 @@
     <string name="ls_title">Extreme Coffee lanciato</string>
     <string name="ls_launched">☕🔥 Hai lanciato!</string>
     <string name="ls_timeout">Tempo scaduto</string>
+    <string name="ls_all_arrived">Sono arrivati tutti! Timer chiuso ☕</string>
     <string name="ls_incoming">%1$d in arrivo · hai %2$d min</string>
     <string name="ls_waiting">In attesa che qualcuno accetti…</string>
     <string name="ls_selfie">📸 Scatta il Selfie con i tuoi amici!</string>

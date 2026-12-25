@@ -141,6 +141,19 @@ private fun cleanInviteNotifications(context: android.content.Context, myId: Str
         CoffeeRepository.currentInvites(myId).isEmpty()) Notifier.cancelUntaggedPushes(context)
 }
 
+/**
+ * Chi ha lanciato: appena tutti gli invitati (tranne chi ha rifiutato) sono sul posto, il suo timer
+ * si chiude, qualunque schermata stia guardando.
+ */
+@Composable
+private fun CloseTimerWhenAllArrived(myId: String) {
+    val event = remember(myId) { CoffeeRepository.myActiveEvent(myId) }.collectAsState(initial = null).value ?: return
+    val locations by remember(event.id) { CoffeeRepository.participantLocations(event.id) }.collectAsState(initial = emptyList())
+    val responses by CoffeeRepository.responsesForMe(myId).collectAsState()
+    val done = event.remainingMillis() > 0 && event.allGuestsArrived(responses, locations)
+    LaunchedEffect(event.id, done) { if (done) CoffeeRepository.completeCoffee(event.id) }
+}
+
 @Composable
 fun ExtremeCoffeeApp(initialRoute: String?) {
     val context = LocalContext.current
@@ -258,6 +271,8 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
             }
         if (maxTs > lastSeen) Profile.setLastRespSeen(context, maxTs)
     }
+
+    CloseTimerWhenAllArrived(myId)
 
     ExtremeCoffeeTheme {
         NavHost(navController = nav, startDestination = start) {

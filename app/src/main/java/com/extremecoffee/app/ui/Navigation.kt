@@ -1,6 +1,6 @@
 package com.extremecoffee.app.ui
 
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -25,13 +26,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -55,12 +56,16 @@ fun CoffeeScaffold(
     title: String,
     nav: NavController,
     currentRoute: String,
+    maxWidth: Dp = MaxContentWidth,   // Dp.Unspecified = tutta la larghezza (schermate con mappa/elenco affiancati)
     content: @Composable (Modifier) -> Unit
 ) {
     Scaffold(
+        contentWindowInsets = screenInsets,
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { ShrinkText(title, max = 22f, min = 13f) },
+                expandedHeight = topBarHeight(),
+                windowInsets = screenInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                 navigationIcon = {
                     IconButton(onClick = {
                         NavHistory.forward.add(currentRoute)
@@ -88,8 +93,11 @@ fun CoffeeScaffold(
                 }
             )
         }
-    ) { padding -> content(Modifier.padding(padding)) }
+    ) { padding -> CenteredContent(padding, maxWidth, content) }
 }
+
+@Composable
+private fun topBarHeight(): Dp = if (isCompactHeight()) 48.dp else 64.dp
 
 /** Barra di navigazione inferiore condivisa tra le schede principali. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,26 +108,33 @@ fun AppBottomBar(nav: NavController, selected: String) {
     val incoming by CoffeeRepository.incomingInvites(myId).collectAsState(initial = emptyList())
     val pending = incoming.size
 
+    // In orizzontale la barra è più bassa e mostra solo le icone (il nome resta per TalkBack).
+    val compact = isCompactHeight()
+    val insets = screenInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    val barHeight = 52.dp + insets.asPaddingValues().calculateBottomPadding()
+
     NavigationBar(
+        modifier = if (compact) Modifier.height(barHeight) else Modifier,
+        windowInsets = insets,
         containerColor = MaterialTheme.colorScheme.surfaceVariant
     ) {
         NavigationBarItem(
             selected = selected == "home",
             onClick = { if (selected != "home") nav.goFresh("home") },
-            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-            label = { AutoSizeLabel(stringResource(R.string.nav_home)) }
+            icon = { Icon(Icons.Filled.Home, contentDescription = if (compact) stringResource(R.string.nav_home) else null) },
+            label = if (compact) null else ({ AutoSizeLabel(stringResource(R.string.nav_home)) })
         )
         NavigationBarItem(
             selected = selected == "radar",
             onClick = { if (selected != "radar") nav.goFresh("radar") },
-            icon = { Icon(Icons.Filled.TrackChanges, contentDescription = null) },
-            label = { AutoSizeLabel(stringResource(R.string.nav_radar)) }
+            icon = { Icon(Icons.Filled.TrackChanges, contentDescription = if (compact) stringResource(R.string.nav_radar) else null) },
+            label = if (compact) null else ({ AutoSizeLabel(stringResource(R.string.nav_radar)) })
         )
         NavigationBarItem(
             selected = selected == "leaderboard",
             onClick = { if (selected != "leaderboard") nav.navigate("leaderboard") },
-            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = null) },
-            label = { AutoSizeLabel(stringResource(R.string.nav_leaderboard)) }
+            icon = { Icon(Icons.Filled.EmojiEvents, contentDescription = if (compact) stringResource(R.string.nav_leaderboard) else null) },
+            label = if (compact) null else ({ AutoSizeLabel(stringResource(R.string.nav_leaderboard)) })
         )
         NavigationBarItem(
             selected = selected == "notifications",
@@ -127,45 +142,32 @@ fun AppBottomBar(nav: NavController, selected: String) {
             icon = {
                 BadgedBox(badge = {
                     if (pending > 0) Badge { Text(if (pending > 9) "9+" else pending.toString()) }
-                }) { Icon(Icons.Filled.Notifications, contentDescription = null) }
+                }) { Icon(Icons.Filled.Notifications, contentDescription = if (compact) stringResource(R.string.nav_notifications) else null) }
             },
-            label = { AutoSizeLabel(stringResource(R.string.nav_notifications)) }
+            label = if (compact) null else ({ AutoSizeLabel(stringResource(R.string.nav_notifications)) })
         )
         NavigationBarItem(
             selected = selected == "account",
             onClick = { if (selected != "account") nav.navigate("account") },
-            icon = { Icon(Icons.Filled.Person, contentDescription = null) },
-            label = { AutoSizeLabel(stringResource(R.string.nav_account)) }
+            icon = { Icon(Icons.Filled.Person, contentDescription = if (compact) stringResource(R.string.nav_account) else null) },
+            label = if (compact) null else ({ AutoSizeLabel(stringResource(R.string.nav_account)) })
         )
     }
 }
 
-/**
- * Etichetta che si ridimensiona da sola per stare SEMPRE su una riga.
- * Parte da 12sp e rimpicciolisce (fino a 8sp) finché il testo non trabocca più.
- * Usa le librerie attuali: misura il layout (onTextLayout) e riduce il font.
- */
+/** Etichetta sempre su una riga: parte da 12sp e rimpicciolisce fino a 8sp. */
 @Composable
 private fun AutoSizeLabel(text: String) {
-    var fontSize by remember(text) { mutableStateOf(12f) }
-    var ready by remember(text) { mutableStateOf(false) }
-    Text(
-        text = text,
-        color = LocalContentColor.current,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        softWrap = false,
-        fontSize = fontSize.sp,
-        lineHeight = 14.sp,
-        onTextLayout = { result ->
-            if (result.didOverflowWidth && fontSize > 8f) {
-                fontSize -= 0.5f
-            } else if (!ready) {
-                ready = true
-            }
-        },
-        modifier = Modifier.drawWithContent { if (ready) drawContent() }
-    )
+    ShrinkText(text, max = 12f, min = 8f, style = LocalTextStyle.current.copy(
+        color = LocalContentColor.current, textAlign = TextAlign.Center, lineHeight = 14.sp))
+}
+
+/** Contenuto centrato e non più largo di [maxWidth] (tablet e orizzontale). */
+@Composable
+private fun CenteredContent(padding: PaddingValues, maxWidth: Dp, content: @Composable (Modifier) -> Unit) {
+    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+        content(Modifier.widthIn(max = maxWidth))
+    }
 }
 
 /** Scaffold per le schede principali: titolo serif (senza freccia indietro) + barra inferiore. */
@@ -179,9 +181,12 @@ fun TabScaffold(
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = screenInsets,
         topBar = {
             TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.headlineMedium) },
+                title = { ShrinkText(title, max = 27f, min = 16f, style = MaterialTheme.typography.headlineMedium) },
+                expandedHeight = topBarHeight(),
+                windowInsets = screenInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground
@@ -189,5 +194,5 @@ fun TabScaffold(
             )
         },
         bottomBar = { AppBottomBar(nav, selected) }
-    ) { padding -> content(Modifier.padding(padding)) }
+    ) { padding -> CenteredContent(padding, MaxContentWidth, content) }
 }
