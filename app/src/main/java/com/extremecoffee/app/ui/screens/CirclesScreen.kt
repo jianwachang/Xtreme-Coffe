@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.Circle
 import com.extremecoffee.app.data.CircleMember
 import com.extremecoffee.app.data.Circles
@@ -22,31 +24,27 @@ import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.readContacts
 import com.extremecoffee.app.ui.CoffeeScaffold
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun CirclesScreen(nav: NavController) {
     val context = LocalContext.current
     val anonLabel = stringResource(R.string.anon)
-    val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
+    val perm = rememberDisclosedPermission(Disclosure.CONTACTS)
     var appContacts by remember { mutableStateOf<List<CircleMember>?>(null) }
     var circles by remember { mutableStateOf(Circles.all(context)) }
     var name by rememberSaveable { mutableStateOf("") }
     val selected = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<String>() }
 
-    LaunchedEffect(perm.status.isGranted) {
-        if (perm.status.isGranted) {
+    LaunchedEffect(perm.isGranted) {
+        if (perm.isGranted) {
             val contacts = withContext(Dispatchers.IO) { readContacts(context) }
             val phones = contacts.mapNotNull { Phones.normalizeIt(it.phone) ?: Phones.normalizeIt(it.raw) }
             val registered = withContext(Dispatchers.IO) { CoffeeRepository.findRegistered(phones) }
             appContacts = registered.values.filter { it.id.isNotBlank() }
                 .map { CircleMember(it.id, it.name) }.distinctBy { it.id }
-        } else perm.launchPermissionRequest()
+        }
     }
 
     CoffeeScaffold(stringResource(R.string.cir_title), nav, "circles") { mod ->
@@ -61,7 +59,7 @@ fun CirclesScreen(nav: NavController) {
             Spacer(Modifier.height(8.dp))
             val contacts = appContacts
             when {
-                !perm.status.isGranted -> Text(stringResource(R.string.cir_perm),
+                !perm.isGranted -> Text(stringResource(R.string.cir_perm),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 contacts == null -> Text(stringResource(R.string.cir_loading), style = MaterialTheme.typography.bodySmall)
                 contacts.isEmpty() -> Text(stringResource(R.string.cir_none_contacts),

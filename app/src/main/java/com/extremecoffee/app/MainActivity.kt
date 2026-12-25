@@ -20,6 +20,8 @@ import com.extremecoffee.app.data.Reminders
 import com.extremecoffee.app.data.locationFlow
 import com.extremecoffee.app.data.RetentionScheduler
 import com.google.firebase.auth.FirebaseAuth
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.TermsGate
 import com.extremecoffee.app.ui.screens.*
 import com.extremecoffee.app.ui.theme.ExtremeCoffeeTheme
 import com.google.firebase.messaging.FirebaseMessaging
@@ -159,8 +161,7 @@ private fun CloseTimerWhenAllArrived(myId: String) {
     LaunchedEffect(event.id, event.launcherArrived) {
         if (event.launcherArrived || event.mode != "CERCHIA") return@LaunchedEffect
         // Il permesso può arrivare dopo (lo chiedono le schermate di lancio e di stato)
-        while (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED) delay(3_000)
+        while (!Disclosure.LOCATION.allowed(context)) delay(3_000)
         locationFlow(context).collect { (lat, lng) ->
             if (event.isAtBar(lat, lng)) CoffeeRepository.markLauncherArrived(event.id)
         }
@@ -238,6 +239,7 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
     LaunchedEffect(Unit) {
         CoffeeRepository.setDeclined(Profile.declined(context))
         CoffeeRepository.setJoined(Profile.joinedEvent(context))
+        CoffeeRepository.setBlocked(Profile.blocked(context))
     }
 
     // Mi registro nel registro "users" (se ho già messo il numero) così gli amici mi trovano
@@ -324,6 +326,8 @@ fun ExtremeCoffeeApp(initialRoute: String?) {
             composable("notifications") { NotificationsScreen(nav) }
             composable("circles") { CirclesScreen(nav) }
             composable("inviteFriends") { InviteFriendsScreen(nav) }
+            composable("blocked") { BlockedUsersScreen(nav) }
         }
+        TermsGate()
     }
 }

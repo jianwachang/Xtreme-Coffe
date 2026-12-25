@@ -2,7 +2,6 @@
 
 package com.extremecoffee.app.ui.screens
 
-import android.Manifest
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -37,13 +36,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.R
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.locationFlow
 import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.goFresh
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -65,7 +64,7 @@ import kotlin.math.sqrt
 @Composable
 fun RadarScreen(nav: NavController) {
     val context = LocalContext.current
-    val perm = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
+    val perm = rememberDisclosedPermission(Disclosure.LOCATION)
     val events by CoffeeRepository.openFriendshipEvents().collectAsState(initial = emptyList())
 
     var radiusKm by rememberSaveable { mutableStateOf(5f) }
@@ -73,13 +72,13 @@ fun RadarScreen(nav: NavController) {
     var myLat by remember { mutableStateOf<Double?>(null) }
     var myLng by remember { mutableStateOf<Double?>(null) }
 
-    LaunchedEffect(perm.status.isGranted) {
-        if (perm.status.isGranted) {
+    LaunchedEffect(perm.isGranted) {
+        if (perm.isGranted) {
             runCatching {
                 val (la, lo) = locationFlow(context).first()
                 myLat = la; myLng = lo
             }
-        } else perm.launchPermissionRequest()
+        }
     }
 
     val centerLat = myLat ?: 44.4072
@@ -171,7 +170,7 @@ fun RadarScreen(nav: NavController) {
                         GoogleMap(
                             modifier = Modifier.matchParentSize(),
                             cameraPositionState = camera,
-                            properties = MapProperties(isMyLocationEnabled = perm.status.isGranted),
+                            properties = MapProperties(isMyLocationEnabled = perm.isGranted),
                             uiSettings = MapUiSettings(
                                 zoomControlsEnabled = false, scrollGesturesEnabled = false,
                                 zoomGesturesEnabled = false, rotationGesturesEnabled = false,
@@ -257,7 +256,7 @@ fun RadarScreen(nav: NavController) {
                     GoogleMap(
                         modifier = Modifier.matchParentSize(),
                         cameraPositionState = cameraNaz,
-                        properties = MapProperties(isMyLocationEnabled = perm.status.isGranted),
+                        properties = MapProperties(isMyLocationEnabled = perm.isGranted),
                         uiSettings = MapUiSettings(zoomControlsEnabled = true, mapToolbarEnabled = false)
                     ) {
                         events.forEach { e ->

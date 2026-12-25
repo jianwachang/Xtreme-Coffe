@@ -1,6 +1,5 @@
 package com.extremecoffee.app.ui.screens
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.res.stringResource
@@ -18,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.DirectionsService
 import com.extremecoffee.app.data.locationFlow
@@ -30,14 +31,10 @@ import com.extremecoffee.app.ui.GeoMarker
 import com.extremecoffee.app.ui.AppMap
 import com.extremecoffee.app.ui.goFresh
 import com.google.android.gms.maps.model.LatLng
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.widget.Toast
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun TrackingScreen(nav: NavController, eventId: String, isLauncher: Boolean) {
     val context = LocalContext.current
@@ -72,12 +69,11 @@ fun TrackingScreen(nav: NavController, eventId: String, isLauncher: Boolean) {
         if (!isLauncher && !iArrived && (event?.completedAt ?: 0L) > 0L) markArrived()
     }
 
-    val locPermission = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
-    LaunchedEffect(Unit) { if (!locPermission.status.isGranted) locPermission.launchPermissionRequest() }
+    val locPermission = rememberDisclosedPermission(Disclosure.LOCATION)
 
-    LaunchedEffect(locPermission.status.isGranted, isLauncher, iArrived) {
+    LaunchedEffect(locPermission.isGranted, isLauncher, iArrived) {
         // Chi è arrivato non viene più seguito (timer chiuso), chi ha lanciato non invia posizione.
-        if (!isLauncher && !iArrived && locPermission.status.isGranted) {
+        if (!isLauncher && !iArrived && locPermission.isGranted) {
             locationFlow(context).collect { (lat, lng) ->
                 myLat = lat; myLng = lng
                 val ev = event

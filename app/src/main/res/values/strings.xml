@@ -96,38 +96,36 @@
     <string name="privacy_data_more">Per i dettagli completi su quali dati raccogliamo e perché, leggi l\'Informativa sulla privacy.</string>
 
     <!-- Termini e condizioni -->
-    <string name="terms_updated">Ultimo aggiornamento: giugno 2026</string>
+    <string name="terms_updated">Ultimo aggiornamento: dicembre 2026</string>
     <string name="terms_intro">Usando Extreme Coffee accetti questi termini. Se non sei d\'accordo, non utilizzare l\'app.</string>
     <string name="terms_1_h">1. Il servizio</string>
     <string name="terms_1_b">Extreme Coffee è un\'app che ti permette di invitare amici a incontrarti per un caffè entro un breve intervallo di tempo, mostrando la posizione dei partecipanti durante l\'evento.</string>
     <string name="terms_2_h">2. Uso corretto</string>
-    <string name="terms_2_b">Ti impegni a usare l\'app in modo lecito e rispettoso, a non molestare altri utenti e a non inserire contenuti offensivi o ingannevoli. Sei responsabile delle attività svolte dal tuo account.</string>
+    <string name="terms_2_b">Ti impegni a usare l\'app in modo lecito e rispettoso. Nomi, foto e inviti sono visibili ad altre persone: è vietato pubblicare o fare qualsiasi cosa che sia offensiva, molesta, minacciosa, discriminatoria, sessualmente esplicita, violenta, ingannevole o illegale, spacciarsi per altri, inviare spam o mettere in pericolo altre persone.\n\nPuoi segnalare o bloccare chi non rispetta queste regole. Esaminiamo le segnalazioni e possiamo rimuovere contenuti o chiudere account. Sei responsabile delle attività svolte dal tuo account.</string>
     <string name="terms_3_h">3. Account</string>
     <string name="terms_3_b">Per usare l\'app fornisci un nickname e un numero di telefono. Sei responsabile della veridicità dei dati inseriti e della custodia del tuo dispositivo.</string>
     <string name="terms_4_h">4. Posizione e incontri</string>
-    <string name="terms_4_b">La condivisione della posizione avviene solo durante un Extreme Coffee attivo e con le persone coinvolte. Gli incontri avvengono sotto la tua responsabilità: usa buon senso e prudenza.</string>
+    <string name="terms_4_b">La tua posizione in tempo reale viene condivisa solo durante un Extreme Coffee attivo e con le persone coinvolte. Se lanci un caffè in modalità amicizia, nome, foto, bar e orario sono visibili a tutti sul radar. Gli incontri avvengono sotto la tua responsabilità: usa buon senso e prudenza.</string>
     <string name="terms_5_h">5. Limitazione di responsabilità</string>
     <string name="terms_5_b">L\'app è fornita \"così com\'è\". Non garantiamo che sia priva di errori o sempre disponibile e, nei limiti di legge, non siamo responsabili per danni derivanti dall\'uso del servizio.</string>
     <string name="terms_6_h">6. Modifiche</string>
     <string name="terms_6_b">Possiamo aggiornare questi termini; le modifiche saranno indicate dalla data di aggiornamento.</string>
-    <string name="terms_note">Documento personalizzato per Dario Condello. È un modello iniziale: fallo verificare a un professionista prima della pubblicazione. Non costituisce consulenza legale.</string>
 
     <!-- Informativa privacy -->
-    <string name="pp_updated">Ultimo aggiornamento: giugno 2026</string>
+    <string name="pp_updated">Ultimo aggiornamento: dicembre 2026</string>
     <string name="pp_intro">Questa informativa descrive come l\'app Extreme Coffee tratta i dati personali degli utenti, anche nell\'Unione Europea, ai sensi del Regolamento (UE) 2016/679 (GDPR).</string>
     <string name="pp_collect_h">Dati che raccogliamo</string>
-    <string name="pp_collect_b">• Profilo: nickname e numero di telefono, eventuale foto profilo.\n• Posizione: posizione approssimativa/precisa solo durante un Extreme Coffee attivo.\n• Contatti: usati sul dispositivo per riconoscere gli amici che hanno l\'app.\n• Dati tecnici: identificativo del dispositivo e token per le notifiche.</string>
+    <string name="pp_collect_b">• Profilo: nickname e numero di telefono, eventuale foto profilo.\n• Posizione: posizione approssimativa o precisa mentre l\'app è aperta, per trovare i bar e mostrarti sulla mappa. Quando accetti un invito viene inviata ai nostri server.\n• Contatti: con il tuo consenso, i numeri della rubrica vengono inviati in modo cifrato ai nostri server per riconoscere gli amici che hanno l\'app. Non vengono conservati sui server.\n• Attività: Extreme Coffee lanciati, inviti e risposte, persone che hai bloccato.\n• Dati tecnici: identificativo del dispositivo e token per le notifiche.</string>
     <string name="pp_why_h">Perché li usiamo</string>
     <string name="pp_why_b">Per farti creare un profilo, inviare e ricevere inviti, mostrare i partecipanti sulla mappa durante un evento e inviarti le notifiche.</string>
     <string name="pp_where_h">Dove sono conservati</string>
     <string name="pp_where_b">I dati sono trattati tramite i servizi Google Firebase (Cloud Firestore, Cloud Messaging e Cloud Functions). Alcune informazioni restano salvate solo sul tuo dispositivo.</string>
     <string name="pp_share_h">Condivisione</string>
-    <string name="pp_share_b">Non vendiamo i tuoi dati. Vengono condivisi solo con gli utenti coinvolti negli inviti che tu invii o accetti, e con i fornitori tecnici necessari al funzionamento dell\'app.</string>
+    <string name="pp_share_b">Non vendiamo i tuoi dati. Chi ti ha invitato vede il tuo nome, la tua foto e la tua posizione durante l\'Extreme Coffee che hai accettato. Se lanci un caffè in modalità amicizia, nome, foto, bar e orario sono visibili a tutti gli utenti sul radar. I dati sono trattati inoltre dai fornitori tecnici necessari al funzionamento dell\'app.</string>
     <string name="pp_keep_h">Conservazione e cancellazione</string>
     <string name="pp_keep_b">Conserviamo i dati per il tempo necessario a fornire il servizio. Puoi eliminare il profilo e i dati associati in qualsiasi momento da Account → \"Elimina dati e account\"; alla cancellazione i dati vengono rimossi.</string>
     <string name="pp_contact_h">Contatti</string>
     <string name="pp_contact_b">Per qualsiasi richiesta sulla privacy puoi contattare il titolare all\'indirizzo unlimitedvisionltd@gmail.com.</string>
-    <string name="pp_note">Documento personalizzato per Dario Condello. È un modello: per la piena conformità legale è consigliata una verifica da parte di un professionista. Non costituisce consulenza legale.</string>
 
     <!-- Fase 2 -->
     <string name="wa_unavailable">WhatsApp non disponibile</string>
@@ -392,4 +390,32 @@
     <string name="ns_done">Fatto</string>
     <string name="ns_continue">Inizia</string>
     <string name="ns_later">Più tardi</string>
+
+    <!-- Norme Google Play: consensi, termini, segnalazione e blocco -->
+    <string name="disc_contacts_title">I tuoi contatti</string>
+    <string name="disc_contacts_text">Extreme Coffee legge i numeri di telefono della tua rubrica e li invia in modo cifrato ai propri server (Google Firebase) per scoprire quali tuoi amici hanno già l\'app. Serve per invitarli, creare le cerchie e mostrarti la classifica.\n\nI numeri servono solo per questo confronto: non li salviamo sui server, non li vendiamo e non scriviamo a nessuno senza che sia tu a farlo.\n\nPuoi dire di no e cambiare idea quando vuoi.</string>
+    <string name="disc_location_title">La tua posizione</string>
+    <string name="disc_location_text">Extreme Coffee usa la posizione precisa del telefono, mentre l\'app è aperta, per trovare i bar vicini, mostrarti sulla mappa e capire quando arrivi sul posto.\n\nQuando accetti un invito, la tua posizione viene inviata ai nostri server (Google Firebase) e mostrata a chi ti ha invitato, finché tieni aperta la schermata del viaggio e non sei ancora sul posto. L\'app non raccoglie la posizione quando è chiusa.\n\nPuoi dire di no: potrai usare l\'app lo stesso, con meno funzioni.</string>
+    <string name="disc_accept">Accetto</string>
+    <string name="disc_refuse">Non ora</string>
+    <string name="common_close">Chiudi</string>
+    <string name="terms_read">Leggi i termini</string>
+    <string name="pp_read">Leggi l\'informativa sulla privacy</string>
+    <string name="reg_terms_check">Accetto i termini e condizioni e ho letto l\'informativa sulla privacy.</string>
+    <string name="terms_gate_title">Termini aggiornati</string>
+    <string name="terms_gate_text">Abbiamo aggiunto le regole di comportamento e la possibilità di segnalare o bloccare una persona. Per continuare a usare Extreme Coffee accetta i termini aggiornati.</string>
+    <string name="terms_accept">Accetto</string>
+    <string name="rb_title">Segnala o blocca</string>
+    <string name="rb_text">Se %1$s ha un nome, una foto o un comportamento offensivo, puoi segnalarcelo: controlliamo e interveniamo.\n\nSe blocchi questa persona non vedrai più i suoi inviti né i suoi Extreme Coffee. Non riceverà avvisi. Puoi sbloccarla da Account.</string>
+    <string name="rb_report">Segnala</string>
+    <string name="rb_block">Blocca</string>
+    <string name="rb_blocked_toast">%1$s: persona bloccata</string>
+    <string name="rb_mail_subject">Segnalazione Extreme Coffee</string>
+    <string name="rb_mail_body">Descrivi qui cosa è successo:\n\n\n---\nPersona segnalata: %1$s\nCodice: %2$s\nExtreme Coffee: %3$s</string>
+    <string name="rb_no_mail">Nessuna app di posta trovata. Scrivi a %1$s</string>
+    <string name="blk_title">Persone bloccate</string>
+    <string name="blk_sub">Vedi e sblocca</string>
+    <string name="blk_empty">Non hai bloccato nessuno.</string>
+    <string name="blk_intro">Non vedi gli inviti e gli Extreme Coffee di queste persone.</string>
+    <string name="blk_unblock">Sblocca</string>
 </resources>

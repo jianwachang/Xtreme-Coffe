@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsNone
+import com.extremecoffee.app.ui.ReportOrBlockDialog
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +40,9 @@ fun NotificationsScreen(nav: NavController) {
     val invites by CoffeeRepository.allMyInvites(myId).collectAsState(initial = emptyList())
     val declined by CoffeeRepository.declinedFlow().collectAsState()
 
+    var reporting by remember { mutableStateOf<CoffeeEvent?>(null) }
+    reporting?.let { ReportOrBlockDialog(it.launcherId, it.launcherName, it.id, onClose = { reporting = null }) }
+
     TabScaffold(stringResource(R.string.nav_notifications), nav, "notifications") { mod ->
         if (invites.isEmpty()) {
             Box(mod.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -67,7 +72,7 @@ fun NotificationsScreen(nav: NavController) {
                 contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 items(invites) { e ->
-                    NotificationCard(e, e.id in declined) { nav.goFresh("invite/${e.id}") }
+                    NotificationCard(e, e.id in declined, onReport = { reporting = e }) { nav.goFresh("invite/${e.id}") }
                 }
             }
         }
@@ -75,7 +80,7 @@ fun NotificationsScreen(nav: NavController) {
 }
 
 @Composable
-private fun NotificationCard(e: CoffeeEvent, declined: Boolean, onOpen: () -> Unit) {
+private fun NotificationCard(e: CoffeeEvent, declined: Boolean, onReport: () -> Unit, onOpen: () -> Unit) {
     val now = System.currentTimeMillis()
     val remaining = e.remainingMillis(now)
     val statusKey = when {
@@ -155,6 +160,10 @@ private fun NotificationCard(e: CoffeeEvent, declined: Boolean, onOpen: () -> Un
                 statusText, style = MaterialTheme.typography.labelMedium,
                 color = statusColor, fontWeight = FontWeight.Bold
             )
+            IconButton(onClick = onReport) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.rb_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

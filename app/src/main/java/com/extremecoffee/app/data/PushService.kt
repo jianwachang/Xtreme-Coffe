@@ -28,6 +28,7 @@ class PushService : FirebaseMessagingService() {
             Notifier.showCancelled(applicationContext, title, body, eventId)
             return
         }
+        if (data["launcherId"].orEmpty() in Profile.blocked(applicationContext)) return
         val n = message.notification
         val title = n?.title ?: data["title"] ?: LocaleManager.wrap(applicationContext).getString(R.string.push_generic_title)
         val body = n?.body ?: data["body"] ?: ""

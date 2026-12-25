@@ -73,6 +73,7 @@ class ResponsiveTest(private val name: String, private val size: String, private
             Manifest.permission.READ_CONTACTS, Manifest.permission.ACCESS_FINE_LOCATION)
         Profile.setPhone(ctx, "+393331234567"); Profile.setName(ctx, "Dario"); Profile.setRegistered(ctx, true)
         com.extremecoffee.app.data.NotificationSetup.setDone(ctx)
+        Profile.setTermsAccepted(ctx); Profile.setConsent(ctx, "CONTACTS"); Profile.setConsent(ctx, "LOCATION")
     }
 
     /** Rubrica finta: un contatto con l'app e alcuni senza. */
@@ -99,7 +100,8 @@ class ResponsiveTest(private val name: String, private val size: String, private
     private fun shot(sc: ActivityScenario<MainActivity>, label: String) {
         val dir = System.getProperty("screenshotDir") ?: return
         sc.onActivity { a ->
-            val v = a.window.decorView
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+            val v = dialog?.window?.decorView ?: a.window.decorView
             val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
             v.draw(Canvas(b))
             File(dir).mkdirs()
@@ -170,7 +172,7 @@ class ResponsiveTest(private val name: String, private val size: String, private
     @Test fun `schermate principali`() {
         event("x", minutes = -1)
         listOf("home", "launch", "radar", "leaderboard", "notifications", "account", "recurring", "circles",
-            "inviteFriends", "badges", "privacy", "language", "register", "setup").forEach { screen(it, it) }
+            "inviteFriends", "badges", "privacy", "language", "register", "setup", "blocked", "terms", "privacyPolicy").forEach { screen(it, it) }
     }
 
     @Test fun `chi ha lanciato`() {
@@ -195,6 +197,23 @@ class ResponsiveTest(private val name: String, private val size: String, private
         shadowOf(ctx as Application).grantPermissions(Manifest.permission.CAMERA)
         screen("selfie/$id", "selfie")
         screen("tracking/${event("altro", minutes = -1)}/guest", "viaggio-scaduto")
+    }
+
+    @Test fun `spiegazioni, termini e segnalazione si leggono e si toccano`() {
+        ctx.getSharedPreferences("extreme_coffee", Context.MODE_PRIVATE).edit()
+            .remove("consent_CONTACTS").remove("consent_LOCATION").apply()
+        event("x", minutes = -1)
+        screen("launch", "spiega-posizione")
+        screen("inviteFriends", "spiega-contatti")
+        Profile.setConsent(ctx, "CONTACTS"); Profile.setConsent(ctx, "LOCATION")
+        val id = event("altro", listOf(Profile.id(ctx)))
+        screen("invite/$id", "segnala-blocca") {
+            compose.onNodeWithText(ctx.getString(R.string.rb_title)).performScrollTo().performClick()
+        }
+        ctx.getSharedPreferences("extreme_coffee", Context.MODE_PRIVATE).edit().remove("termsAccepted").apply()
+        screen("home", "termini-aggiornati")
+        Profile.setRegistered(ctx, false)
+        screen("register", "registrazione-nuova")
     }
 
     @Test fun `ruotando il telefono non si perde quello che si e' scritto`() {

@@ -33,6 +33,7 @@ class AppSmokeTest {
     @Before fun setUp() {
         shadowOf(ctx as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         Profile.setPhone(ctx, "+393331234567"); Profile.setName(ctx, "Luca"); Profile.setRegistered(ctx, true)
+        Profile.setTermsAccepted(ctx)
         com.extremecoffee.app.data.NotificationSetup.setDone(ctx)   // attivazione guidata gia' vista
         nm.cancelAll()
     }

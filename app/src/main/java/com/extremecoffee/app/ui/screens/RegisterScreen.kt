@@ -28,6 +28,9 @@ import androidx.compose.runtime.*
 import com.extremecoffee.app.ui.screenInsets
 import com.extremecoffee.app.ui.MaxContentWidth
 import com.extremecoffee.app.ui.ButtonText
+import com.extremecoffee.app.ui.LegalLinks
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +88,7 @@ fun RegisterScreen(nav: NavController) {
         // sulle versioni precedenti la ricreiamo noi.
         if (LocaleManager.setLang(context, lang)) (context as? Activity)?.recreate()
     }
+    var termsOk by rememberSaveable { mutableStateOf(editMode) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val normPhone = Phones.normalizeIt(phone)
@@ -317,6 +321,7 @@ fun RegisterScreen(nav: NavController) {
                         Profile.setName(context, r.nickname)
                         Profile.setPhone(context, r.phone)
                         Profile.setRegistered(context, true)
+                        Profile.setTermsAccepted(context)
                         CoffeeRepository.registerMe(r.phone, myId, r.nickname)
                         nav.goFresh(if (com.extremecoffee.app.data.NotificationSetup.shouldShow(context)) "setup" else "home")
                     }
@@ -333,8 +338,22 @@ fun RegisterScreen(nav: NavController) {
             }
         }
 
+        if (!editMode) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(termsOk, role = Role.Checkbox) { termsOk = it }
+                    .testTag("reg_terms"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(checked = termsOk, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp, top = 8.dp, bottom = 8.dp))
+                Text(stringResource(R.string.reg_terms_check), style = MaterialTheme.typography.bodyMedium)
+            }
+            LegalLinks()
+            Spacer(Modifier.height(12.dp))
+        }
+
         Button(
-            enabled = !loading && nickname.isNotBlank() && normPhone != null,
+            enabled = !loading && nickname.isNotBlank() && normPhone != null && termsOk,
             onClick = submit,
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("reg_submit"),
             shape = MaterialTheme.shapes.large

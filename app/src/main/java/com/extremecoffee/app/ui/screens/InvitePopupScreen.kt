@@ -6,6 +6,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.extremecoffee.app.ui.ReportOrBlockDialog
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.extremecoffee.app.ui.MaxContentWidth
@@ -46,6 +48,17 @@ fun InvitePopupScreen(nav: NavController, eventId: String) {
     val acceptedActive by CoffeeRepository.myAcceptedActiveEvent(myId).collectAsState(initial = null)
     val event by CoffeeRepository.eventFlow(eventId).collectAsState(initial = null)
     var remaining by remember { mutableStateOf(0L) }
+    var reporting by rememberSaveable { mutableStateOf(false) }
+
+    fun pass(e: CoffeeEvent) {
+        scope.launch {
+            CoffeeRepository.declineLocally(e.id)
+            Profile.addDeclined(context, e.id)
+            if (Profile.joinedEvent(context) == e.id) CoffeeRepository.clearJoined(context)
+            CoffeeRepository.sendResponse(e, Profile.id(context), Profile.name(context), "declined")
+        }
+        nav.goFresh("home")
+    }
 
     // Invito aperto = "letto": via la notifica e il suo pallino sull'icona (come una chat di WhatsApp)
     LaunchedEffect(eventId) {
@@ -59,6 +72,9 @@ fun InvitePopupScreen(nav: NavController, eventId: String) {
 
     CoffeeScaffold(stringResource(R.string.ip_title), nav, "invite/$eventId", maxWidth = Dp.Unspecified) { mod ->
         val e: CoffeeEvent? = event
+        // Bloccare chi invita vale anche come "stavolta passo": chi ha lanciato non resta ad aspettare
+        if (reporting && e != null) ReportOrBlockDialog(e.launcherId, e.launcherName, e.id,
+            onClose = { reporting = false }, onBlocked = { pass(e) })
         // Centrato quando c'è spazio, scorrevole quando non ce n'è: i pulsanti restano raggiungibili.
         BoxWithConstraints(mod.fillMaxSize()) {
             val landscape = maxWidth > maxHeight
@@ -151,15 +167,11 @@ fun InvitePopupScreen(nav: NavController, eventId: String) {
                 ) { ButtonText(stringResource(R.string.ip_accept), fontSize = 18.sp) }
 
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = {
-                    scope.launch {
-                        CoffeeRepository.declineLocally(e.id)
-                        Profile.addDeclined(context, e.id)
-                        if (Profile.joinedEvent(context) == e.id) CoffeeRepository.clearJoined(context)
-                        CoffeeRepository.sendResponse(e, Profile.id(context), Profile.name(context), "declined")
-                    }
-                    nav.goFresh("home")
-                }) { Text(stringResource(R.string.ip_pass)) }
+                TextButton(onClick = { pass(e) }) { Text(stringResource(R.string.ip_pass)) }
+                if (e.launcherId != myId) TextButton(onClick = { reporting = true }) {
+                    Text(stringResource(R.string.rb_title), textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
                 if (remaining <= 0) {
                     Text(stringResource(R.string.ip_timeout),

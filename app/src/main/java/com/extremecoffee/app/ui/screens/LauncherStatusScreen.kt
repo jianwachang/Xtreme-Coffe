@@ -1,6 +1,5 @@
 package com.extremecoffee.app.ui.screens
 
-import android.Manifest
 import androidx.compose.ui.res.stringResource
 import com.extremecoffee.app.R
 import androidx.compose.foundation.layout.*
@@ -19,6 +18,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import com.extremecoffee.app.model.InviteResponse
+import com.extremecoffee.app.ui.ReportOrBlockDialog
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.DirectionsService
 import com.extremecoffee.app.data.Profile
@@ -29,18 +35,17 @@ import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.GeoLine
 import com.extremecoffee.app.ui.GeoMarker
 import com.extremecoffee.app.ui.goFresh
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun LauncherStatusScreen(nav: NavController, eventId: String) {
     val context = LocalContext.current
     val event by CoffeeRepository.eventFlow(eventId).collectAsState(initial = null)
-    val locations by CoffeeRepository.participantLocations(eventId).collectAsState(initial = emptyList())
+    val blocked by CoffeeRepository.blockedUsers().collectAsState()
+    val allLocations by CoffeeRepository.participantLocations(eventId).collectAsState(initial = emptyList())
+    val locations = allLocations.filter { it.userId !in blocked }
+    var reporting by remember { mutableStateOf<InviteResponse?>(null) }
     val myId = remember { Profile.id(context) }
     val responses by CoffeeRepository.responsesForMe(myId).collectAsState(initial = emptyList())
     var remaining by remember { mutableStateOf(0L) }
@@ -49,8 +54,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
     val routes = remember { mutableStateMapOf<String, List<LatLng>>() }
     val lastRouteAt = remember { mutableStateMapOf<String, Long>() }
 
-    val locPermission = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
-    LaunchedEffect(Unit) { if (!locPermission.status.isGranted) locPermission.launchPermissionRequest() }
+    val locPermission = rememberDisclosedPermission(Disclosure.LOCATION)
 
     LaunchedEffect(event?.id) {
         while (true) { remaining = event?.remainingMillis() ?: 0L; delay(1_000) }
@@ -63,7 +67,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
         while (true) {
             val ev = event
             if (ev != null) {
-                val current = locations
+                val current = allLocations.filter { it.userId !in blocked }
                 val now = System.currentTimeMillis()
                 current.forEach { p ->
                     val last = lastRouteAt[p.userId]
@@ -108,7 +112,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
             .map { GeoLine(it.lat, it.lng, e.barLat, e.barLng) }
         val routePolylines = routes.values.toList()
         // --- chi ho invitato / chi ha accettato (per l'elenco in sovraimpressione) ---
-        val evResp = responses.filter { it.eventId == eventId }
+        val evResp = responses.filter { it.eventId == eventId && it.fromId !in blocked }
         val latestByPerson = evResp.groupBy { it.fromId }
             .mapValues { entry -> entry.value.maxByOrNull { it.updatedAt } }
         val accepted = latestByPerson.values.filterNotNull()
@@ -117,7 +121,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
             .filter { it.status == "declined" }.sortedBy { it.fromName.lowercase() }
         val respondedIds = latestByPerson.keys
         val invitedTotal = e.invitedIds.size
-        val waiting = e.invitedIds.count { it !in respondedIds }
+        val waiting = e.invitedIds.count { it !in respondedIds && it !in blocked }
         val arrivedIds = locations.filter { it.arrived }.map { it.userId }.toSet()
         val onWayIds = locations.map { it.userId }.toSet()
         val hasList = accepted.isNotEmpty() || declined.isNotEmpty()
@@ -227,7 +231,7 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
                     modifier = Modifier.fillMaxSize(),
                     centerLat = e.barLat, centerLng = e.barLng, zoom = 15.0,
                     markers = markers, lines = lines, polylines = routePolylines,
-                    showMyLocation = locPermission.status.isGranted
+                    showMyLocation = locPermission.isGranted
                 )
                 // Banner "in attesa" solo quando non c'è ancora NESSUNA info da mostrare (niente sovrapposizioni)
                 if (locations.isEmpty() && !hasList && invitedTotal == 0) {
@@ -272,14 +276,14 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
                                         r.fromId in onWayIds -> stringResource(R.string.ls_p_incoming)
                                         else -> stringResource(R.string.ls_p_accepted)
                                     }
-                                    ParticipantRow(r.fromName, st, MaterialTheme.colorScheme.primary)
+                                    ParticipantRow(r.fromName, st, MaterialTheme.colorScheme.primary) { reporting = r }
                                 }
                                 declined.forEach { r ->
                                     ParticipantRow(
                                         r.fromName,
                                         stringResource(R.string.ls_p_declined),
                                         MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    ) { reporting = r }
                                 }
                             }
                             if (waiting > 0) {
@@ -303,6 +307,10 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
             }
         }
 
+        reporting?.let { r ->
+            ReportOrBlockDialog(r.fromId, r.fromName, eventId, onClose = { reporting = null })
+        }
+
         if (showCancel) {
             AlertDialog(
                 onDismissRequest = { showCancel = false },
@@ -323,11 +331,12 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
     }
 }
 
-/** Riga compatta dell'elenco: nome a sinistra, stato (Accettato/In arrivo/Arrivato/Ha rifiutato) a destra. */
+/** Riga compatta dell'elenco: nome a sinistra, stato (Accettato/In arrivo/Arrivato/Ha rifiutato) a destra. Toccandola si segnala o blocca. */
 @Composable
-private fun ParticipantRow(name: String, status: String, statusColor: androidx.compose.ui.graphics.Color) {
+private fun ParticipantRow(name: String, status: String, statusColor: androidx.compose.ui.graphics.Color, onReport: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.rb_title), onClick = onReport)
+            .heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -345,5 +354,8 @@ private fun ParticipantRow(name: String, status: String, statusColor: androidx.c
             fontWeight = FontWeight.Bold,
             color = statusColor
         )
+        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.rb_title),
+            modifier = Modifier.padding(start = 4.dp).size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

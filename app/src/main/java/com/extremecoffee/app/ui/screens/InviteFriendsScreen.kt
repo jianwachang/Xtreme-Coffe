@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.Config
 import com.extremecoffee.app.data.Contact
 import com.extremecoffee.app.data.CoffeeRepository
@@ -38,8 +40,6 @@ import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.readContacts
 import com.extremecoffee.app.ui.CoffeeScaffold
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
@@ -47,7 +47,7 @@ import java.net.URLEncoder
 @Composable
 fun InviteFriendsScreen(nav: NavController) {
     val context = LocalContext.current
-    val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
+    val perm = rememberDisclosedPermission(Disclosure.CONTACTS)
 
     var contacts by remember { mutableStateOf(Profile.cachedContacts(context)) }
     var registered by remember { mutableStateOf(Profile.cachedRegisteredPhones(context)) }
@@ -57,14 +57,14 @@ fun InviteFriendsScreen(nav: NavController) {
     var search by rememberSaveable { mutableStateOf("") }
     val downloadUrl by CoffeeRepository.downloadUrl().collectAsState()
 
-    LaunchedEffect(perm.status.isGranted) {
-        if (perm.status.isGranted) {
+    LaunchedEffect(perm.isGranted) {
+        if (perm.isGranted) {
             if (contacts.isEmpty()) loading = true   // spinner SOLO se non ho nulla in cache
             val fresh = withContext(Dispatchers.IO) { readContacts(context) }
             contacts = fresh
             Profile.setCachedContacts(context, fresh)
             loading = false
-        } else perm.launchPermissionRequest()
+        }
     }
 
     // Aggiornamento "chi ha l'app" OTTIMIZZATO (poco impattante):
@@ -72,8 +72,8 @@ fun InviteFriendsScreen(nav: NavController) {
     //  - solo contatti NUOVI in rubrica -> verifico soltanto quelli (query minima)
     //  - niente di nuovo e cache fresca -> nessuna chiamata di rete
     // Il conteggio/filtri si aggiornano comunque; nessuno spinner (tranne il primissimo giro).
-    LaunchedEffect(contacts) {
-        if (contacts.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(contacts, perm.isGranted) {
+        if (contacts.isEmpty() || !perm.isGranted) return@LaunchedEffect
         val allPhones = contacts.mapNotNull { Phones.normalizeIt(it.phone) ?: Phones.normalizeIt(it.raw) }.toSet()
         val firstTime = !Profile.regChecked(context, "phones")
         val now = System.currentTimeMillis()
@@ -156,7 +156,7 @@ fun InviteFriendsScreen(nav: NavController) {
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
-                if (perm.status.isGranted) {
+                if (perm.isGranted) {
                     if (contacts.isNotEmpty()) {
                         if (checkingFirst) {
                             Row(
@@ -214,11 +214,11 @@ fun InviteFriendsScreen(nav: NavController) {
             }
         ) { area ->
             when {
-                !perm.status.isGranted -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
+                !perm.isGranted -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.ic_perm))
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { perm.launchPermissionRequest() }) { Text(stringResource(R.string.ic_perm_btn)) }
+                        Button(onClick = { perm.request() }) { Text(stringResource(R.string.ic_perm_btn)) }
                     }
                 }
                 loading && contacts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }

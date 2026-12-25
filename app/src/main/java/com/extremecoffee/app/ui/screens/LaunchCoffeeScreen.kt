@@ -2,7 +2,6 @@
 
 package com.extremecoffee.app.ui.screens
 
-import android.Manifest
 import androidx.compose.ui.res.stringResource
 import com.extremecoffee.app.R
 import android.widget.Toast
@@ -35,6 +34,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.PlacesService
@@ -44,8 +45,6 @@ import com.extremecoffee.app.ui.AppMap
 import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.GeoMarker
 import com.extremecoffee.app.ui.goFresh
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -90,10 +89,9 @@ fun LaunchCoffeeScreen(nav: NavController) {
     // Posizione attuale del telefono
     var myLat by remember { mutableStateOf<Double?>(null) }
     var myLng by remember { mutableStateOf<Double?>(null) }
-    val locPerm = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
-    LaunchedEffect(Unit) { if (!locPerm.status.isGranted) locPerm.launchPermissionRequest() }
-    LaunchedEffect(locPerm.status.isGranted) {
-        if (locPerm.status.isGranted && myLat == null) {
+    val locPerm = rememberDisclosedPermission(Disclosure.LOCATION)
+    LaunchedEffect(locPerm.isGranted) {
+        if (locPerm.isGranted && myLat == null) {
             runCatching {
                 val (lat, lng) = locationFlow(context).first()
                 myLat = lat; myLng = lng
@@ -277,7 +275,7 @@ fun LaunchCoffeeScreen(nav: NavController) {
                     else emptyList(),
                     recenterLat = camLat, recenterLng = camLng,
                     recenterZoom = 16f,
-                    showMyLocation = locPerm.status.isGranted,
+                    showMyLocation = locPerm.isGranted,
                     // spostamento istantaneo, non animato (vedi MapView.kt)
                     animateRecenter = false,
                     onMapTap = { lat, lng -> pointTapped(lat, lng) },

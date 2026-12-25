@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
@@ -124,6 +125,7 @@ fun AccountScreen(nav: NavController) {
             AccountRow(Icons.Filled.Lock, stringResource(R.string.account_privacy), stringResource(R.string.account_privacy_sub)) { nav.navigate("privacy") }
             AccountRow(Icons.Filled.Description, stringResource(R.string.account_terms), stringResource(R.string.account_terms_sub)) { nav.navigate("terms") }
             AccountRow(Icons.Filled.Shield, stringResource(R.string.account_pp), stringResource(R.string.account_pp_sub)) { nav.navigate("privacyPolicy") }
+            AccountRow(Icons.Filled.Block, stringResource(R.string.blk_title), stringResource(R.string.blk_sub)) { nav.navigate("blocked") }
 
             Spacer(Modifier.height(10.dp))
             AccountRow(Icons.Filled.Delete, stringResource(R.string.account_delete),

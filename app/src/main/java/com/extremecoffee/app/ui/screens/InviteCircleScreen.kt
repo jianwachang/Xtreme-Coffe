@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.extremecoffee.app.ui.Disclosure
+import com.extremecoffee.app.ui.rememberDisclosedPermission
 import com.extremecoffee.app.Config
 import com.extremecoffee.app.data.Contact
 import com.extremecoffee.app.data.CoffeeRepository
@@ -41,8 +43,6 @@ import com.extremecoffee.app.data.readContacts
 import com.extremecoffee.app.model.AppUser
 import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.goFresh
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,7 +53,7 @@ import java.net.URLEncoder
 fun InviteCircleScreen(nav: NavController, eventId: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val perm = rememberPermissionState(android.Manifest.permission.READ_CONTACTS)
+    val perm = rememberDisclosedPermission(Disclosure.CONTACTS)
 
     var contacts by remember { mutableStateOf(Profile.cachedContacts(context)) }
     var registered by remember { mutableStateOf(Profile.cachedRegisteredUsers(context)) }
@@ -63,20 +63,20 @@ fun InviteCircleScreen(nav: NavController, eventId: String) {
     var search by rememberSaveable { mutableStateOf("") }
     val downloadUrl by CoffeeRepository.downloadUrl().collectAsState()
 
-    LaunchedEffect(perm.status.isGranted) {
-        if (perm.status.isGranted) {
+    LaunchedEffect(perm.isGranted) {
+        if (perm.isGranted) {
             if (contacts.isEmpty()) loading = true   // spinner SOLO se non ho nulla in cache
             val fresh = withContext(Dispatchers.IO) { readContacts(context) }
             contacts = fresh
             Profile.setCachedContacts(context, fresh)
             loading = false
-        } else perm.launchPermissionRequest()
+        }
     }
 
     // Aggiornamento "chi ha l'app" OTTIMIZZATO (come Invita amici): completo max ogni 3h,
     // altrimenti solo i contatti nuovi, altrimenti nessuna rete. Conteggio sempre aggiornato.
-    LaunchedEffect(contacts) {
-        if (contacts.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(contacts, perm.isGranted) {
+        if (contacts.isEmpty() || !perm.isGranted) return@LaunchedEffect
         val allPhones = contacts.mapNotNull { Phones.normalizeIt(it.phone) ?: Phones.normalizeIt(it.raw) }.toSet()
         val firstTime = !Profile.regChecked(context, "users")
         val now = System.currentTimeMillis()
@@ -170,7 +170,7 @@ fun InviteCircleScreen(nav: NavController, eventId: String) {
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
-                if (perm.status.isGranted) {
+                if (perm.isGranted) {
                     if (contacts.isNotEmpty()) {
                         if (checkingFirst) {
                             Row(
@@ -235,11 +235,11 @@ fun InviteCircleScreen(nav: NavController, eventId: String) {
             }
         ) { area ->
             when {
-                !perm.status.isGranted -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
+                !perm.isGranted -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.ic_perm))
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { perm.launchPermissionRequest() }) { Text(stringResource(R.string.ic_perm_btn)) }
+                        Button(onClick = { perm.request() }) { Text(stringResource(R.string.ic_perm_btn)) }
                     }
                 }
                 loading && contacts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
