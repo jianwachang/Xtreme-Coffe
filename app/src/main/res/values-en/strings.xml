@@ -194,6 +194,7 @@
     <string name="ls_title">Extreme Coffee launched</string>
     <string name="ls_launched">☕🔥 You launched!</string>
     <string name="ls_timeout">Time\'s up</string>
+    <string name="ls_me_arrived">✅ You\'re here! The timer closes when everyone has arrived.</string>
     <string name="ls_all_arrived">Everyone is here! Timer closed ☕</string>
     <string name="ls_incoming">%1$d on the way · you have %2$d min</string>
     <string name="ls_waiting">Waiting for someone to accept…</string>

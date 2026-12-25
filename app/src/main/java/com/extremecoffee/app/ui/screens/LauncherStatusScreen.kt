@@ -154,6 +154,21 @@ fun LauncherStatusScreen(nav: NavController, eventId: String) {
                         }
                     }
                 }
+                // --- ANCHE CHI HA LANCIATO DEVE ARRIVARE: GPS, oppure questo tasto ---
+                if (!finished && e.mode == "CERCHIA") {
+                    Spacer(Modifier.height(10.dp))
+                    if (e.launcherArrived) {
+                        Text(stringResource(R.string.ls_me_arrived), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp))
+                    } else {
+                        Button(
+                            onClick = { scope.launch { CoffeeRepository.markLauncherArrived(eventId) } },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                            shape = MaterialTheme.shapes.large
+                        ) { ButtonText(stringResource(R.string.tr_confirm_arrival)) }
+                    }
+                }
             },
             bottom = {
                 if (finished) {

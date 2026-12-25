@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Looper
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.extremecoffee.app.data.CoffeeRepository
@@ -48,6 +49,16 @@ class AllArrivedTest {
         assertFalse(ev.allGuestsArrived(emptyList(), emptyList()))
     }
 
+    @Test fun `anche chi ha lanciato deve essere sul posto`() {
+        val guests = listOf(loc("valerio"), loc("federico"))
+        assertFalse(ev.everyoneArrived(emptyList(), guests))
+        assertTrue(ev.copy(launcherArrived = true).everyoneArrived(emptyList(), guests))
+        assertFalse(ev.copy(launcherArrived = true).everyoneArrived(emptyList(), listOf(loc("valerio"))))
+        val bar = ev.copy(barLat = 44.4, barLng = 8.9)
+        assertTrue(bar.isAtBar(44.4005, 8.9))    // circa 55 m
+        assertFalse(bar.isAtBar(44.402, 8.9))    // circa 220 m
+    }
+
     @Test fun `chi rifiuta non conta, chi non ha risposto si'`() {
         assertTrue(ev.allGuestsArrived(listOf(resp("federico", "declined")), listOf(loc("valerio"))))
         assertFalse(ev.allGuestsArrived(listOf(resp("valerio", "accepted")), listOf(loc("valerio"))))
@@ -65,7 +76,7 @@ class AllArrivedTest {
         assertEquals(0L, ev.copy(completedAt = 1L).remainingMillis())
     }
 
-    @Test fun `nell'app il timer di chi ha lanciato finisce all'arrivo dell'ultimo invitato`() {
+    @Test fun `nell'app il timer di chi ha lanciato finisce quando ci sono tutti, lui compreso`() {
         val bg = CoroutineScope(Dispatchers.Unconfined)
         // launchCoffee e updateMyLocation aggiornano subito lo stato locale, poi scrivono in rete
         bg.launch { CoffeeRepository.launchCoffee(CoffeeEvent(launcherId = Profile.id(ctx), launcherName = "Dario",
@@ -83,6 +94,10 @@ class AllArrivedTest {
             compose.onNodeWithText(ctx.getString(R.string.ls_all_arrived)).assertDoesNotExist()
 
             bg.launch { CoffeeRepository.updateMyLocation(id, loc("federico")) }
+            settle()
+            // gli invitati ci sono tutti, ma Dario non ancora: il suo timer prosegue
+            assertEquals(0L, CoffeeRepository.eventById(id)!!.completedAt)
+            compose.onNodeWithText(ctx.getString(R.string.tr_confirm_arrival)).performClick()
             settle()
             assertTrue(CoffeeRepository.eventById(id)!!.completedAt > 0)
             compose.onNodeWithText(ctx.getString(R.string.ls_all_arrived)).assertExists()

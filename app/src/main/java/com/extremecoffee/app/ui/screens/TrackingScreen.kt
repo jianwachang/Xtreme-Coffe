@@ -22,6 +22,7 @@ import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.DirectionsService
 import com.extremecoffee.app.data.locationFlow
 import com.extremecoffee.app.data.Profile
+import com.extremecoffee.app.model.CoffeeEvent
 import com.extremecoffee.app.model.ParticipantLocation
 import com.extremecoffee.app.ui.CoffeeScaffold
 import com.extremecoffee.app.ui.GeoLine
@@ -88,7 +89,7 @@ fun TrackingScreen(nav: NavController, eventId: String, isLauncher: Boolean) {
                         maxDistKm = km
                         CoffeeRepository.setParticipationDistanceKm(eventId, Profile.id(context), km)
                     }
-                    r[0] <= ARRIVAL_RADIUS_M
+                    r[0] <= CoffeeEvent.ARRIVAL_RADIUS_M
                 } else false
                 CoffeeRepository.updateMyLocation(
                     eventId,
@@ -248,7 +249,7 @@ fun TrackingScreen(nav: NavController, eventId: String, isLauncher: Boolean) {
                         if (!isLauncher && la != null && ln != null) {
                             val r = FloatArray(1)
                             android.location.Location.distanceBetween(la, ln, e.barLat, e.barLng, r)
-                            r[0] <= ARRIVAL_RADIUS_M
+                            r[0] <= CoffeeEvent.ARRIVAL_RADIUS_M
                         } else false
                     }
                     if (arrivedNow) {
@@ -314,9 +315,6 @@ internal fun ArrivalButtons(onSelfie: () -> Unit, onArrived: () -> Unit) {
         }
     }
 }
-
-/** Distanza dal bar entro cui l'invitato è considerato arrivato. */
-private const val ARRIVAL_RADIUS_M = 120f
 
 /**
  * Rileva se l'invitato è FERMO nello stesso posto da 5 minuti.

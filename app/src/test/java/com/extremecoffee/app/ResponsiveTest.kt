@@ -180,7 +180,9 @@ class ResponsiveTest(private val name: String, private val size: String, private
         screen("launched/$id", "stato-in-corso")
         bg.launch { CoffeeRepository.updateMyLocation(id, ParticipantLocation(userId = "a", name = "Anna", lat = 44.4, lng = 8.9, arrived = true)) }
         bg.launch { CoffeeRepository.updateMyLocation(id, ParticipantLocation(userId = "b", name = "Bruno", lat = 44.4, lng = 8.9, arrived = true)) }
+        bg.launch { CoffeeRepository.markLauncherArrived(id) }
         screen("launched/$id", "stato-tutti-arrivati")
+        assertTrue(CoffeeRepository.eventById(id)!!.completedAt > 0)
     }
 
     @Test fun `chi e' invitato`() {

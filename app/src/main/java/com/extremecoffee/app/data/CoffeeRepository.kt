@@ -279,7 +279,16 @@ object CoffeeRepository {
         }
     }
 
-    /** Tutti gli invitati sono arrivati: il timer si chiude anche per chi ha lanciato. */
+    /** Chi ha lanciato è sul posto (GPS o tasto "Sono arrivato"). */
+    suspend fun markLauncherArrived(eventId: String) {
+        eventsState.value[eventId]?.let { putEvent(it.copy(launcherArrived = true)) }
+        runCatching {
+            db?.collection("events")?.document(eventId)
+                ?.set(mapOf("launcherArrived" to true), SetOptions.merge())?.await()
+        }
+    }
+
+    /** Sono arrivati tutti: il timer si chiude anche per chi ha lanciato. */
     suspend fun completeCoffee(eventId: String) {
         val now = System.currentTimeMillis()
         eventsState.value[eventId]?.let { putEvent(it.copy(completedAt = now)) }

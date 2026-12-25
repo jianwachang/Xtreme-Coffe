@@ -17,6 +17,7 @@ import com.extremecoffee.app.data.CoffeeRepository
 import com.extremecoffee.app.data.Phones
 import com.extremecoffee.app.data.Profile
 import com.extremecoffee.app.data.Reminders
+import com.extremecoffee.app.data.locationFlow
 import com.extremecoffee.app.data.RetentionScheduler
 import com.google.firebase.auth.FirebaseAuth
 import com.extremecoffee.app.ui.screens.*
@@ -142,16 +143,28 @@ private fun cleanInviteNotifications(context: android.content.Context, myId: Str
 }
 
 /**
- * Chi ha lanciato: appena tutti gli invitati (tranne chi ha rifiutato) sono sul posto, il suo timer
- * si chiude, qualunque schermata stia guardando.
+ * Chi ha lanciato: appena lui e tutti gli invitati (tranne chi ha rifiutato) sono sul posto, il suo
+ * timer si chiude, qualunque schermata stia guardando. Il suo arrivo è rilevato qui dal GPS, oppure
+ * dichiarato col tasto nella schermata di stato.
  */
 @Composable
 private fun CloseTimerWhenAllArrived(myId: String) {
     val event = remember(myId) { CoffeeRepository.myActiveEvent(myId) }.collectAsState(initial = null).value ?: return
     val locations by remember(event.id) { CoffeeRepository.participantLocations(event.id) }.collectAsState(initial = emptyList())
     val responses by CoffeeRepository.responsesForMe(myId).collectAsState()
-    val done = event.remainingMillis() > 0 && event.allGuestsArrived(responses, locations)
+    val done = event.remainingMillis() > 0 && event.everyoneArrived(responses, locations)
     LaunchedEffect(event.id, done) { if (done) CoffeeRepository.completeCoffee(event.id) }
+
+    val context = LocalContext.current
+    LaunchedEffect(event.id, event.launcherArrived) {
+        if (event.launcherArrived || event.mode != "CERCHIA") return@LaunchedEffect
+        // Il permesso può arrivare dopo (lo chiedono le schermate di lancio e di stato)
+        while (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) delay(3_000)
+        locationFlow(context).collect { (lat, lng) ->
+            if (event.isAtBar(lat, lng)) CoffeeRepository.markLauncherArrived(event.id)
+        }
+    }
 }
 
 @Composable
